@@ -1131,6 +1131,12 @@ body.gl3d .slab {
 body.gl3d .bar {
   background: none;
 }
+/* The 3D frame's wall between the points and the trays takes this margin; the tray's box (and its
+   bear-off highlight) is then exactly the opening in the frame. */
+body.gl3d .tray {
+  margin-left: 10%;
+  border-radius: 3px;
+}
 body.gl3d .tray .count {
   position: relative;
   z-index: 5;

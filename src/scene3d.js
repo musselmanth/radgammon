@@ -232,13 +232,16 @@ function sceneFor(board) {
     const col = bars[0].width;
     const height = col * 0.3;
     const pad = parseFloat(getComputedStyle(board).paddingLeft) || col * 0.3;
-    const wall = trays[0].width * 0.09; // between the points and the trays
+    // The wall between the points and the trays: the trays' left margin (styles.css), so each
+    // tray's opening is exactly its box on the page (where the bear-off highlight is drawn).
+    const trayEl = board.querySelector('.tray');
+    const wall = parseFloat(getComputedStyle(trayEl).marginLeft) || trays[0].width * 0.1;
     const bevel = Math.min(pad, wall) * 0.45; // the rounding on every edge
     const barL = bars[0].left;
     const barR = bars[0].right;
     const top = box.top + pad;
     const bottom = box.bottom - pad;
-    const trayL = trays[0].left;
+    const trayL = trays[0].left - wall; // where the tray column starts
 
     // In world units (y up). The bevel grows the outline outwards (and the holes inwards) by
     // `bevel`, so draw the outline that much smaller and the holes that much bigger.
