@@ -381,19 +381,24 @@ body.playing #app {
   box-shadow: 0 0 6px #3dff9a;
 }
 /* Reactions pop next to the sender's name in a speech bubble, then float away. */
+/* Reactions pop out of the sender's name towards the board, then drift on and fade: downwards in
+   portrait (the board is below the chips), leftwards in landscape (it's left of the sidebar). */
 .bubbles {
-  position: relative;
-  flex: none;
+  position: absolute;
+  left: 14px;
+  top: calc(100% - 8px);
   width: 0;
   height: 0;
 }
 .bubble {
+  --dx: 0px;
+  --dy: 22px;
   position: absolute;
-  left: 4px;
-  top: -22px; /* beside the name, over the chip, clear of the top bar */
+  left: 0;
+  top: 0;
   z-index: 20;
   padding: 2px 8px;
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 4px 16px 16px 16px;
   font-size: 46px;
   line-height: 1.2;
   background: rgba(255, 255, 255, 0.94);
@@ -401,7 +406,7 @@ body.playing #app {
     0 4px 14px rgba(0, 0, 0, 0.45),
     0 0 16px color-mix(in srgb, var(--seat) 60%, transparent);
   pointer-events: none;
-  transform-origin: bottom left;
+  transform-origin: top left;
   animation: bubble 5.5s ease-out forwards;
 }
 @keyframes bubble {
@@ -417,12 +422,28 @@ body.playing #app {
     transform: scale(1);
   }
   85% {
-    transform: translateY(-4px);
+    transform: translate(calc(var(--dx) * 0.3), calc(var(--dy) * 0.3));
     opacity: 1;
   }
   100% {
-    transform: translateY(-18px);
+    transform: translate(var(--dx), var(--dy));
     opacity: 0;
+  }
+}
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  .bubbles {
+    left: auto;
+    right: 100%;
+    top: 50%;
+  }
+  .bubble {
+    --dx: -22px;
+    --dy: 0px;
+    left: auto;
+    right: 6px;
+    top: -34px;
+    border-radius: 16px 4px 16px 16px;
+    transform-origin: right center;
   }
 }
 .status {
