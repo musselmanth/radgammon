@@ -1,5 +1,5 @@
 // This browser's saved sessions (code -> seat token and a summary for the home screen) and the
-// player's name, in localStorage. Every access is guarded: storage can be missing or blocked.
+// player's name and settings, in localStorage. Every access is guarded: storage can be missing or blocked.
 
 const KEY = 'radgammon.sessions';
 const NAME_KEY = 'radgammon.name';
@@ -51,3 +51,7 @@ export function forgetSession(code) {
 /** The name this browser last played under. */
 export const savedName = () => read(NAME_KEY, '');
 export const saveName = (name) => write(NAME_KEY, name);
+
+/** A saved setting (e.g. auto-confirm), or `fallback`. */
+export const pref = (name, fallback) => read(`radgammon.pref.${name}`, fallback);
+export const setPref = (name, value) => write(`radgammon.pref.${name}`, value);

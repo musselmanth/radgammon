@@ -7,6 +7,7 @@ import {
   nextMoves,
   isCompletePlay,
   gameResult,
+  destinations,
   BAR,
   OFF,
 } from './rules.js';
@@ -182,6 +183,45 @@ describe('step by step', () => {
     expect(second).toContainEqual({ from: 6, to: 5, die: 1 });
     expect(isCompletePlay(plays, [m1, { from: 6, to: 5, die: 1 }])).toBe(true);
     expect(isCompletePlay(plays, [m1])).toBe(false);
+  });
+});
+
+describe('tap destinations', () => {
+  const path = (d, to) =>
+    d
+      .get(to)
+      ?.map((m) => `${m.from}/${m.to}`)
+      .join(' ');
+
+  it('single dice and the combined total for one checker', () => {
+    const plays = legalPlays(startPosition(), 0, [6, 4]);
+    const d = destinations(plays, [], 24);
+    expect(path(d, 18)).toBe('24/18');
+    expect(path(d, 20)).toBe('24/20');
+    expect(path(d, 14)).toMatch(/^24\/(18|20) (18|20)\/14$/);
+    expect(d.size).toBe(3);
+  });
+
+  it('a blocked intermediate point only goes the open way round', () => {
+    // Opponent holds my 20 (their 5): 24 can reach 14 only via 18.
+    const pos = position({ 24: 1, 6: 14 }, { 5: 2, 1: 13 });
+    const d = destinations(legalPlays(pos, 0, [6, 4]), [], 24);
+    expect(d.has(20)).toBe(false);
+    expect(path(d, 14)).toBe('24/18 18/14');
+  });
+
+  it('doubles chain up to four steps, after moves already made', () => {
+    const plays = legalPlays(startPosition(), 0, [2, 2]);
+    const played = [{ from: 6, to: 4, die: 2 }];
+    const d = destinations(plays, played, 13);
+    expect([...d.keys()].sort((a, b) => a - b)).toEqual([7, 9, 11]);
+    expect(d.get(7)).toHaveLength(3);
+  });
+
+  it('bearing off prefers the exact die', () => {
+    const pos = position({ 4: 1, 1: 14 }, { 24: 15 });
+    const d = destinations(legalPlays(pos, 0, [6, 4]), [], 4);
+    expect(d.get(OFF)).toEqual([{ from: 4, to: OFF, die: 4 }]);
   });
 });
 

@@ -70,8 +70,11 @@ export function connect(code, { onMessage, onStatus }) {
   open();
 
   return {
+    /** Send a message; false when not connected (it's dropped, not queued). */
     send(msg) {
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+      if (!ws || ws.readyState !== 1) return false;
+      ws.send(JSON.stringify(msg));
+      return true;
     },
     close() {
       stopped = true;

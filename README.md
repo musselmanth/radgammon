@@ -31,9 +31,19 @@ npm run format     # format with Prettier
 | `worker/index.js`             | The Worker (`/api/*` routes) and the `Session` Durable Object (storage, sockets)    |
 | `worker/sessionState.js`      | Session rules as pure functions: seats, joining, timer, auto-pass, chat, dice stats |
 | `worker/sessionState.test.js` | Tests for the session rules and protocol helpers                                    |
+| `scripts/sounds.py`           | Cuts the sound samples from Kenney's Casino Audio pack into `public/sounds/`        |
 | `scripts/smoke.mjs`           | Backend smoke test with two WebSocket clients                                       |
-| `src/main.js`                 | Front end: home screen (create, join, saved sessions) and the session screen        |
-| `src/net.js`, `src/store.js`  | Reconnecting WebSocket; saved sessions and name in localStorage                     |
+| `src/main.js`                 | Front end entry: router and the home screen (create, join, saved sessions)          |
+| `src/session.js`              | The session screen: seat picking, top bar, player chips, prompts, reactions         |
+| `src/board.js`                | The board: draws a game from one player's side, tap/drag to move, cube              |
+| `src/gfx.js`                  | Switches the board to 3D when WebGL works; flat 2D dice otherwise                   |
+| `src/scene3d.js`              | The 3D layer (three.js): dice, checkers, cube, rim, bar and tray walls              |
+| `src/dice3d.js`               | The 3D die's carved shape, and its physics throw (cannon-es)                        |
+| `src/drawer.js`               | Slide-in drawer with chat and the game log                                          |
+| `src/scoreboard.js`           | Scoreboard sheet: score, history, streak, dice stats                                |
+| `src/dom.js`                  | DOM helpers: elements, icons, popovers, sheets                                      |
+| `src/sound.js`                | Sound: samples and synthesized sounds through Web Audio; dice synced to physics     |
+| `src/net.js`, `src/store.js`  | Reconnecting WebSocket; saved sessions, name and settings in localStorage           |
 | `wrangler.jsonc`              | Cloudflare config                                                                   |
 
 ## Coordinates
@@ -41,3 +51,8 @@ npm run format     # format with Prettier
 Each player's checkers are stored from their own point of view: `pos[p][i]` is how many of
 player p's checkers are on their point i (1..24, moving down toward 1), with 25 = bar and
 0 = borne off. The opponent's checkers on my point i are `pos[other][25 - i]`.
+
+## Credits
+
+Dice and checker sounds are cut from [Casino Audio](https://kenney.nl/assets/casino-audio) by Kenney
+(CC0, public domain).

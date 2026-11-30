@@ -22,6 +22,7 @@ export function newSeries({ mode = 'tally', matchLength = 5, crawford = true } =
     crawfordDone: false, // whether this match's Crawford game has been played
     nextIsCrawford: false,
     history: [], // finished games: { winner, kind, cube, points, at }
+    matches: [], // finished matches (match mode): { winner, score: [p0, p1], at }
   };
 }
 
@@ -44,6 +45,7 @@ export function recordGame(series, result, at = Date.now()) {
     if (s.points[w] >= s.matchLength) {
       matchWinner = w;
       s.matchesWon[w]++;
+      s.matches = [...(s.matches ?? []), { winner: w, score: s.points.slice(), at }]; // older sessions lack it
       s.points = [0, 0];
       s.crawfordDone = false;
     } else if (s.crawford && !s.crawfordDone && s.points[w] === s.matchLength - 1) {
@@ -51,4 +53,14 @@ export function recordGame(series, result, at = Date.now()) {
     }
   }
   return { series: s, matchWinner };
+}
+
+/** The current winning streak: { player, count } for whoever won the last games in a row, or null. */
+export function streak(series) {
+  const h = series.history;
+  if (!h.length) return null;
+  const player = h[h.length - 1].winner;
+  let count = 0;
+  for (let i = h.length - 1; i >= 0 && h[i].winner === player; i--) count++;
+  return { player, count };
 }

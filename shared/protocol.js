@@ -5,7 +5,8 @@
  * Client -> server (JSON):
  *   { type: 'hello', token }              reconnect with a saved token (null when you have none)
  *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to)
- *   { type: 'action', action }            a game action (see shared/game.js apply())
+ *   { type: 'action', action, seq }       a game action (see shared/game.js apply()); seq is echoed
+ *                                         back as `ack` on the resulting state or error
  *   { type: 'next-game' }                 start the next game once this one is over (rematch)
  *   { type: 'chat', text }                a chat message
  *   { type: 'react', emoji }              one of REACTIONS
@@ -14,10 +15,10 @@
  * Server -> client (JSON):
  *   { type: 'seats', seats }              you're not seated yet: who's in each seat, who's connected
  *   { type: 'welcome', seat, token, state, chat }   you're seated; save the token for reconnecting
- *   { type: 'state', state, events }      the session changed; events drive sounds and animations
+ *   { type: 'state', state, events, ack } the session changed; events drive sounds and animations
  *   { type: 'chat', message }             a new chat message
  *   { type: 'reaction', seat, emoji }
- *   { type: 'error', code, message }      code 'not-found' means the session doesn't exist
+ *   { type: 'error', code, message, ack } code 'not-found' means the session doesn't exist
  *
  * `state` is the session as one player sees it (see worker/sessionState.js viewFor). Its game has no
  * `plays` list (that can be large); clients rebuild it with restoreGame().

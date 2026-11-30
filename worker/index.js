@@ -110,10 +110,10 @@ export class Session extends DurableObject {
       await this.handle(ws, msg);
     } catch (e) {
       if (e instanceof S.SessionError || e instanceof S.RuleError) {
-        send(ws, { type: 'error', code: 'refused', message: e.message });
+        send(ws, { type: 'error', code: 'refused', message: e.message, ack: msg.seq });
       } else {
         console.error(e);
-        send(ws, { type: 'error', code: 'server', message: 'Something went wrong' });
+        send(ws, { type: 'error', code: 'server', message: 'Something went wrong', ack: msg.seq });
       }
     }
   }
@@ -158,7 +158,7 @@ export class Session extends DurableObject {
         const r = S.act(this.session, seat, msg.action, { now, rng: cryptoRng });
         this.session = r.session;
         await this.save();
-        return this.broadcast(r.events);
+        return this.broadcast(r.events, { ackWs: ws, ack: msg.seq });
       }
       case 'next-game': {
         const r = S.nextGame(this.session, { now });
@@ -248,16 +248,21 @@ export class Session extends DurableObject {
 
   /**
    * Send the new state to every socket: seated players get their view plus the events; people still
-   * choosing a seat get the updated seat list. `skip` gets nothing; `closing` counts as disconnected.
+   * choosing a seat get the updated seat list. `skip` gets nothing; `closing` counts as disconnected;
+   * `ackWs` (the socket whose action caused this) also gets `ack`, the seq number it sent.
    */
-  broadcast(events, { skip = null, closing = null } = {}) {
+  broadcast(events, { skip = null, closing = null, ackWs = null, ack } = {}) {
     const connected = this.connected(closing);
     const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === skip) continue;
       const seat = ws.deserializeAttachment()?.seat ?? null;
       if (seat === null) send(ws, { type: 'seats', seats: S.seatsInfo(this.session, connected) });
-      else send(ws, { type: 'state', state: S.viewFor(this.session, seat, connected, now), events });
+      else {
+        const msg = { type: 'state', state: S.viewFor(this.session, seat, connected, now), events };
+        if (ws === ackWs && ack !== undefined) msg.ack = ack;
+        send(ws, msg);
+      }
     }
   }
 

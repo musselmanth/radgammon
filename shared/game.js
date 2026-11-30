@@ -55,6 +55,7 @@ export function newGame({ crawford = false } = {}) {
     crawford,
     resign: null, // a pending resignation offer: { from, level } (level 1, 2 or 3)
     result: null, // when over: { winner, kind, multiplier, cube, points }
+    firstTurn: false, // the first turn, played with the two opening dice (one from each player)
   };
 }
 
@@ -128,6 +129,7 @@ export function apply(game, p, action, rng = Math.random) {
           } else {
             const first = a > b ? 0 : 1;
             beginMoving(g, first, [g.opening[first], g.opening[other(first)]]);
+            g.firstTurn = true;
             events.push({ type: 'first-turn', player: first, dice: g.dice });
           }
         }
@@ -229,6 +231,7 @@ export function apply(game, p, action, rng = Math.random) {
 
 /** Pass the turn to the other player. */
 function endTurn(g) {
+  g.firstTurn = false;
   g.turn = other(g.turn);
   g.phase = 'start';
   g.dice = null;

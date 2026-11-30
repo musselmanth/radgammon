@@ -216,7 +216,10 @@ describe('turn timer', () => {
     expect(r.session.game.phase).toBe('start');
     expect(r.session.game.turn).toBe(1);
     expect(r.session.clock.deadline).toBe(T0 + 120_000);
-    expect(r.session.game.pos[0][7]).toBeGreaterThanOrEqual(1); // kept the move already made
+    // Kept the move already made: the timeout only added one move, with the other die.
+    const added = r.events.filter((e) => e.type === 'move');
+    expect(added).toHaveLength(1);
+    expect(added[0].move.die).toBe(1);
   });
 
   it('a pending double times out as taken, on the receiver clock', () => {

@@ -51,18 +51,45 @@ This file records what was decided and why, and tracks the build phases. Update 
   too. Tapping a spot reachable with both dice moves there with the combined total.
 - Undo during the turn, then Confirm. Optional auto-confirm setting. Rolls with no legal moves
   pass automatically after a short pause.
-- 3D dice: CSS 3D cubes that tumble and land (no three.js).
-- Sounds: dice rattle and roll, checker clack, hit, bear-off, cube, your-turn chime, chat pop,
-  timer tick, win fanfare. Small royalty-free samples for dice and checkers, synthesized where
-  that's good enough. Mute toggle.
+- 3D with three.js (loaded only on the game screen, ~165 kB gzipped): the dice, checkers, doubling
+  cube, and the board's raised parts (rim, bar, bear-off tray walls), with real lighting and soft
+  shadows. The board's points and highlights stay DOM/CSS underneath; board.js still lays
+  everything out and the 3D layer draws over those positions (`src/scene3d.js`).
+- Dice: carved pips on a rounded cube with a dark inner box showing through (the technique from
+  Codrops' "Crafting a Dice Roller with Three.js and Cannon-es"), glossy and tinted with the
+  roller's colour. Rolls are real physics (cannon-es): both dice leave the roller's edge together,
+  tumbling forward the same way, bounce off each other and the checkers, and stay where they land.
+  The throw is simulated up front and played back; the drawn die is turned by a cube symmetry so
+  the server's value lands face up (the idea from threejs-dice). Tilted landings are re-thrown.
+- Opening roll: each player's die is thrown on their own side and stays where it lands. The first
+  turn is played with those two dice: the loser's slides across the bar to sit beside the winner's
+  and keeps the loser's colour for that turn (game.firstTurn).
+- Checkers slide to their new place on every move (yours, the opponent's, hits, undo); borne-off
+  checkers stand on edge in the tray. The cube turns over to its new value and slides to the owner.
+- Without WebGL: flat 2D checkers and cube, and flat 2D dice that don't roll.
+- Sounds (`src/sound.js`): recorded samples for the dice and checkers, cut from Kenney's CC0
+  "Casino Audio" pack by `scripts/sounds.py` into `public/sounds/` (~100 kB); synthesized
+  your-turn chime, chat and reaction pops, timer ticks, cube accents, win fanfare and a gentle
+  losing sting. One Web Audio graph with a touch of room reverb and a compressor. Sound on/off in
+  the ⋯ menu.
+- Dice sounds follow the physics: the throw simulation records every impact (die on board, die on
+  die, on a checker, on the frame) with its strength, and each plays at that moment, louder for
+  harder hits, panned by where it happens, plus a rolling rumble that follows each die's speed.
+  Pressing Roll shakes the dice in your hand first.
+- Checkers click when their slide lands: set down, onto a stack, or dropped in the tray. On a hit,
+  the blot is knocked to the bar as the hitting checker arrives.
 - Win celebration: neon confetti/fireworks, big Orbitron "+4" card, fanfare, haptics; bigger for
   gammon/backgammon and for winning a match. Gentler screen for the loser. Rematch button.
 
 **Chat and reactions**
 
-- Chat lives in a slide-in drawer behind a button (hidden by default), with an unread badge.
+- Chat lives in a slide-in drawer behind a button (hidden by default), with an unread badge. The
+  drawer's second tab is the game log (rolls, each turn's moves, doubles, results).
   Messages are rate-limited and length-capped.
-- Reaction picker: one big emoji pops on both screens. Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦
+- Reactions have their own picker (smiley button in the top bar), separate from chat, and never
+  appear in the chat. The emoji pops in a speech bubble next to the sender's name on both screens,
+  then floats away (like emotes by player avatars in Catan Universe).
+  Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦
 
 **Look: 80s new wave, like Parcels, not overdone**
 
@@ -110,12 +137,45 @@ This file records what was decided and why, and tracks the build phases. Update 
 - The game state sent to clients leaves out the legal-plays list; clients rebuild it with the shared
   rules (`restoreGame`).
 
+**Board and input details** (decided while building phase 3)
+
+- Each player sees their own home board bottom right (moving counterclockwise from 24 to 1), with
+  their dice on the right half and the opponent's on the left.
+- Tap a highlighted checker to pick it up; destinations light up yellow with a badge showing the
+  die used ("6", or "4+2" for the combined total). When only one checker can move (e.g. from the
+  bar) it's picked up automatically. Bearing off prefers the exact die.
+- Undo and Confirm sit on the board's left half during your move (the half your dice aren't on).
+- Your moves show instantly: the client applies them with the shared rules, the server answers
+  each action by its seq number, and a refused action snaps back to the server's game.
+
+**Table layout and game screens** (decided while building phase 4)
+
+- The session screen fills the viewport with no page scroll: a top bar (back, session code to
+  share, reactions, chat, scoreboard, ⋯ menu), the two player chips (name, connection dot, score,
+  pips, turn timer), a status line, and the board. Portrait stacks them above the board; landscape
+  puts them in a right-hand sidebar with the opponent's chip at the top and yours at the bottom.
+- The ⋯ menu holds the invite link, the auto-confirm setting, Resign… (single / gammon /
+  backgammon, showing the points) and Home.
+- Prompts appear over the middle of the board: the invite while waiting for an opponent, a
+  double to take or drop, a resignation to accept or play on, and the end-of-game card ("+4",
+  how it was won, the match result) with Rematch / Next game / New match and Scoreboard.
+- The doubling cube sits on the bar: in the middle showing 64 when nobody owns it, at the owner's
+  edge otherwise; it glows when you may double (tap it, or the Double button next to Roll).
+- Scoreboard sheet: points (or match score), games and matches won, the last match result, the
+  current streak, every game played, and dice stats per player (rolls, doubles %, average, a bar
+  per face).
+- Orbitron's zero is slashed, which reads oddly in scores, so scores, clocks and stats use Space
+  Grotesk digits; Orbitron stays for the logo, the cube, dice-adjacent badges and the big "+4".
+- Known gap: on doubles, the four "moves left" dots stay under the dice slots, while the 3D dice
+  land wherever the throw takes them.
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)
 2. ✅ Worker + Session Durable Object + message protocol; create/join/reconnect; timer
-3. Board rendering and tap/drag input with undo/confirm
-4. Dice, doubling cube UI, end of game, scoring, rematch, series, dice stats
-5. Sounds, animations, win celebration, chat and reactions
+3. ✅ Board rendering and tap/drag input with undo/confirm
+4. ✅ Dice, doubling cube UI, end of game, scoring, rematch, series, dice stats; less cluttered
+   layout with landscape sidebar, chat/log drawer, reactions by the player's name
+5. Sounds ✅, animations ✅ (checkers, dice, cube), chat and reactions ✅; win celebration still to do
 6. PWA, fullscreen, wake lock, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting

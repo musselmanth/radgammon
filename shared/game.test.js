@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newGame, apply, timeout, canDouble, legalNext, canConfirm, RuleError } from './game.js';
-import { newSeries, recordGame } from './series.js';
+import { newSeries, recordGame, streak } from './series.js';
 import { CHECKERS, OFF } from './rules.js';
 
 /** An rng that produces the given dice values in order. */
@@ -23,6 +23,9 @@ describe('opening roll', () => {
     expect(g.phase).toBe('moving');
     expect(g.turn).toBe(1);
     expect(g.dice).toEqual([5, 3]);
+    expect(g.firstTurn).toBe(true); // played with one die from each player
+    const next = timeout(g, 1, () => 0.5).game;
+    expect(next.firstTurn).toBe(false);
   });
   it('ties re-roll', () => {
     const g = opened(4, 4);
@@ -209,6 +212,13 @@ describe('series', () => {
     expect(r.matchWinner).toBe(1);
     expect(r.series.matchesWon).toEqual([0, 1]);
     expect(r.series.points).toEqual([0, 0]);
+    expect(r.series.matches).toEqual([{ winner: 1, score: [4, 5], at: expect.any(Number) }]);
+  });
+  it('streak counts the last winner in a row', () => {
+    let s = newSeries();
+    expect(streak(s)).toBe(null);
+    for (const w of [0, 1, 1, 1]) s = recordGame(s, { winner: w, kind: 'single', cube: 1, points: 1 }).series;
+    expect(streak(s)).toEqual({ player: 1, count: 3 });
   });
   it('match without Crawford never skips the cube', () => {
     let s = newSeries({ mode: 'match', matchLength: 3, crawford: false });
