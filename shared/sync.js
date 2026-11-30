@@ -6,7 +6,8 @@
  * nothing is lost and devices syncing at the same moment can't undo each other.
  *
  * The data: { name: { value, at }, prefs: { [setting]: { value, at } },
- *             sessions: { [code]: { token, seat, opponent, score, at } } }
+ *             sessions: { [code]: { token, seat, opponent, score, at, ended } } }
+ * A session the player ended stays in the list marked `ended`, so syncing removes it everywhere.
  */
 import { CODE_RE, cleanName } from './protocol.js';
 
@@ -38,6 +39,7 @@ export function cleanSync(d) {
       opponent: short(s.opponent, 20),
       score: short(s.score, 20),
       at: time(s.at),
+      ...(s.ended === true ? { ended: true } : {}),
     };
   }
   return out;

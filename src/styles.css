@@ -1590,3 +1590,32 @@ body.gl3d .dcube.can {
 .fullscreen-btn {
   color: var(--ink);
 }
+
+/* Ending a saved session from the home page, and the notice when the other player left. */
+.saved li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.saved li a {
+  flex: 1;
+  min-width: 0;
+}
+.end-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--dim);
+}
+.end-btn:hover {
+  color: var(--pink);
+}
+.notice {
+  margin: 8px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  text-align: center;
+  color: var(--ink);
+  background: rgba(255, 59, 138, 0.16);
+  border: 1px solid rgba(255, 59, 138, 0.4);
+}

@@ -23,6 +23,7 @@
  *   { type: 'chat', message }             a new chat message
  *   { type: 'reaction', seat, emoji }
  *   { type: 'error', code, message, ack } code 'not-found' means the session doesn't exist
+ *   { type: 'ended', by, seat }           a player ended the session (it's gone); go home
  *
  * `state` is the session as one player sees it (see worker/sessionState.js viewFor). Its game has no
  * `plays` list (that can be large); clients rebuild it with restoreGame().

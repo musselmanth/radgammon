@@ -39,12 +39,16 @@ function write(key, value) {
 export function savedSessions() {
   const all = read(KEY, {});
   return Object.entries(all)
+    .filter(([, s]) => !s.ended)
     .map(([code, s]) => ({ code, ...s }))
     .sort((a, b) => b.at - a.at);
 }
 
-/** The saved session for a code, or null. */
-export const savedSession = (code) => read(KEY, {})[code] ?? null;
+/** The saved session for a code, or null (also once it has ended). */
+export const savedSession = (code) => {
+  const s = read(KEY, {})[code];
+  return s && !s.ended ? s : null;
+};
 
 /** Save or update a session's details (merged with what's there). */
 export function saveSession(code, details) {
@@ -61,8 +65,11 @@ export function saveSession(code, details) {
 /** Forget a session (e.g. it no longer exists on the server). */
 export function forgetSession(code) {
   const all = read(KEY, {});
-  delete all[code];
+  if (!all[code] || all[code].ended) return;
+  // Kept as ended (not deleted), so syncing tells the player's other devices instead of bringing it back.
+  all[code] = { ...all[code], ended: true, at: Date.now() };
   write(KEY, all);
+  changed();
 }
 
 /** The name this browser last played under. */

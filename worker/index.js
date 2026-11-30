@@ -3,6 +3,7 @@
  *   GET  /api/health              -> "ok"
  *   POST /api/session             { name, options } -> { code, seat, token }: create a session
  *   GET  /api/session/:code/ws    -> WebSocket to that session's Durable Object
+ *   POST /api/session/:code/end   { token } -> { ok }: a player ends the session for both
  *   POST /api/sync/start          { data } -> { code, data }: start syncing a player's devices
  *   POST /api/sync                { code, data } -> { data }: merge in a device's, get everything
  * The Session Durable Object (one per code) stores the session, talks to both players over
@@ -69,6 +70,15 @@ export default {
       return json({ data: r.data });
     }
 
+    const end = url.pathname.match(/^\/api\/session\/([^/]+)\/end$/);
+    if (end && request.method === 'POST') {
+      const code = end[1].toUpperCase();
+      if (!CODE_RE.test(code)) return json({ error: 'Bad session code' }, 400);
+      const body = await request.json().catch(() => ({}));
+      const r = await env.SESSIONS.getByName(code).end(body.token);
+      return json(r, r.ok || r.gone ? 200 : 403);
+    }
+
     const m = url.pathname.match(/^\/api\/session\/([^/]+)\/ws$/);
     if (m) {
       const code = m[1].toUpperCase();
@@ -108,6 +118,28 @@ export class Session extends DurableObject {
     }
     await this.save();
     return { ok: true, token };
+  }
+
+  /**
+   * RPC from the Worker: a player (by their seat token) ends the session for both. Anyone still
+   * connected is told who left and sent home; then it's deleted. { ok } | { gone } | { error }.
+   */
+  async end(token) {
+    if (!this.session) return { gone: true };
+    const seat = S.seatForToken(this.session, token);
+    if (seat === null) return { error: 'Not a player in this session' };
+    const by = this.session.seats[seat].name;
+    for (const ws of this.ctx.getWebSockets()) {
+      send(ws, { type: 'ended', by, seat });
+      try {
+        ws.close(4004, 'ended');
+      } catch {
+        // already closed
+      }
+    }
+    this.session = null;
+    await this.ctx.storage.deleteAll();
+    return { ok: true };
   }
 
   /** A WebSocket from a player. They identify themselves with a 'hello' message. */

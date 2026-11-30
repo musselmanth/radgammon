@@ -32,6 +32,13 @@ describe('sync', () => {
     expect(mergeSync(mergeSync(a, b), emptySync())).toEqual(mergeSync(a, b));
   });
 
+  it('an ended game stays ended (syncing never brings it back)', () => {
+    const a = { sessions: { ABC234: game(5) } };
+    const b = { sessions: { ABC234: game(9, { ended: true }) } };
+    expect(mergeSync(a, b).sessions.ABC234.ended).toBe(true);
+    expect(mergeSync(b, a).sessions.ABC234.ended).toBe(true);
+  });
+
   it('keeps only the most recently played games', () => {
     const sessions = {};
     for (let i = 0; i < SYNC_SESSIONS + 10; i++) {

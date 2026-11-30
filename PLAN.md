@@ -207,6 +207,12 @@ the page, when Settings opens and shortly after a change. Full screen is an icon
 right (home and game) that switches between its two states, hidden where it doesn't apply (no
 browser support, e.g. iPhone; or the installed app on a phone or tablet).
 
+**Ending a session**: each game under Your sessions on the home page has an × to end it (after a
+confirm), for both players: the server deletes it, and the other player, if they have it open, is
+sent home with "Ann left the session." Ended games are kept marked as ended in the browser (not
+deleted), so syncing removes them on the player's other devices instead of bringing them back.
+The ⋯ menu has no Home item (the arrow by the game code does that).
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)

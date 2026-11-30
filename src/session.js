@@ -203,6 +203,11 @@ export function sessionScreen(app, code, go) {
       } else if (msg.type === 'reaction') {
         bubble(msg.seat, msg.emoji);
         sound.reactPop();
+      } else if (msg.type === 'ended') {
+        // The session was ended (by the other player, or by you on another device): back home.
+        forgetSession(code);
+        const notice = msg.seat === state?.you ? 'You ended that session.' : `${msg.by} left the session.`;
+        go('/', { notice });
       } else if (msg.type === 'error') {
         if (msg.code === 'not-found') {
           forgetSession(code);
@@ -636,7 +641,6 @@ export function sessionScreen(app, code, go) {
       h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
       h('button', { role: 'menuitem', onclick: () => openSettings() }, 'Settings…'),
       installWay() ? h('button', { role: 'menuitem', onclick: () => installSheet() }, 'Install app') : null,
-      h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
     ];
   }
 

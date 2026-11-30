@@ -2,7 +2,7 @@
 // session at /s/CODE (see session.js).
 import './styles.css';
 import { createSession } from './net.js';
-import { savedSessions, saveSession, savedName, saveName } from './store.js';
+import { savedSessions, saveSession, savedName, saveName, forgetSession } from './store.js';
 import { h } from './dom.js';
 import { registerServiceWorker } from './pwa.js';
 import { installCard } from './install.js';
@@ -34,10 +34,31 @@ const robots = document.head.appendChild(Object.assign(document.createElement('m
 /** Go to a path inside the app; `state` rides along in history.state (e.g. { join: true }). */
 function go(path, state = null) {
   history.pushState(state, '', path);
-  registerServiceWorker();
   route();
 }
 window.addEventListener('popstate', route);
+
+/**
+ * End a saved session for both players (after asking): the server deletes it, and the other
+ * player, if they have it open, is sent home with a notice. Then it's gone from the list.
+ */
+async function endSession(s) {
+  const who = s.opponent ? `${s.opponent} will be sent back to the home page.` : 'Nobody has joined it yet.';
+  if (!confirm(`End this session? ${who} The game can't be continued.`)) return;
+  try {
+    const r = await fetch(`/api/session/${s.code}/end`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: s.token }),
+    });
+    if (!r.ok && r.status !== 403) throw new Error();
+  } catch {
+    alert("Couldn't end the session. Check your connection and try again.");
+    return;
+  }
+  forgetSession(s.code);
+  homeScreen();
+}
 
 /** The home screen: saved sessions, create a session, join with a code. */
 function homeScreen() {
@@ -223,6 +244,7 @@ function homeScreen() {
         ),
         fullscreenButton(),
       ),
+      history.state?.notice ? h('p', { class: 'notice', role: 'status' }, history.state.notice) : null,
       h('h1', {}, 'Radgammon'),
       h(
         'p',
@@ -254,6 +276,16 @@ function homeScreen() {
                     s.opponent ? `vs. ${s.opponent}` : 'Waiting for opponent',
                     s.score ? `, ${s.score}` : '',
                     h('span', { class: 'code' }, s.code),
+                  ),
+                  h(
+                    'button',
+                    {
+                      class: 'iconbtn end-btn',
+                      'aria-label': `End the session ${s.opponent ? `with ${s.opponent}` : s.code}`,
+                      title: 'End this session',
+                      onclick: () => endSession(s),
+                    },
+                    icon('close'),
                   ),
                 ),
               ),
