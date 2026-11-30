@@ -1,9 +1,10 @@
 // The chat and game log panel, built into the table (under the board in portrait, between the
 // players in landscape), with two tabs. The game log keeps the whole game history (the server
 // stores it and sends it on connecting) and runs whichever tab is showing: the newest line at
-// the top in bold, sliding in as it happens, older lines fading out further down (scrollable,
-// no scrollbar). Reactions are separate: they pop next to the player's name (session.js).
+// the top in bold, sliding in as it happens, older lines fading out further down. Both lists
+// scroll with a slim custom bar (scrollbox.js). Reactions pop next to the player's name instead.
 import { h } from './dom.js';
+import { scrollbox } from './scrollbox.js';
 import { CHAT_MAX } from '../shared/protocol.js';
 
 const LOG_KEEP = 400; // game log lines kept
@@ -45,12 +46,16 @@ export function createDrawer({ onSend, nameOf, mySeat }) {
     form,
   );
 
+  // Both lists scroll with the slim custom bar (scrollbox.js); each sits in its own wrapper.
+  scrollbox(chatList);
+  scrollbox(logList);
+
   /** Switch tab (the log and chat keep everything either way). */
   function show(t) {
     tab = t;
     for (const [k, b] of Object.entries(tabs)) b.setAttribute('aria-selected', String(k === t));
-    chatList.hidden = form.hidden = t !== 'chat';
-    logList.hidden = t !== 'log';
+    chatList.parentElement.hidden = form.hidden = t !== 'chat';
+    logList.parentElement.hidden = t !== 'log';
     if (t === 'chat') {
       unread = 0;
       badge.hidden = true;

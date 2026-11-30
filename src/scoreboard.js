@@ -1,6 +1,7 @@
 // The scoreboard sheet: score, games and matches won, streak, the list of past games, and dice
 // statistics (to settle "the dice are rigged" arguments).
 import { h, sheet } from './dom.js';
+import { scrollbox } from './scrollbox.js';
 import { streak } from '../shared/series.js';
 
 const KIND = {
@@ -70,6 +71,7 @@ export function openScoreboard(st) {
     )
     .reverse();
 
+  const list = history.length ? h('ol', { class: 'history' }, history) : null;
   sheet(
     'Scoreboard',
     h(
@@ -80,12 +82,11 @@ export function openScoreboard(st) {
       h('h3', {}, 'Dice'),
       diceStats(st, order, name),
       h('h3', {}, 'Games'),
-      history.length
-        ? h('ol', { class: 'history' }, history)
-        : h('p', { class: 'note' }, 'No games finished yet.'),
+      list ?? h('p', { class: 'note' }, 'No games finished yet.'),
     ),
     { cls: 'wide' },
   );
+  if (list) scrollbox(list); // the slim custom scroll bar
 }
 
 /** Each player's dice: rolls, doubles, average roll, and a bar per face. */

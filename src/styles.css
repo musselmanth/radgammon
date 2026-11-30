@@ -802,13 +802,16 @@ body.playing #app {
   margin-left: auto;
   background: rgba(255, 59, 138, 0.18);
 }
+.chatlist li {
+  font-size: 13px;
+}
 .chatlist b {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--dim);
 }
 /* The game log: newest at the top in bold, sliding in; older lines fade out towards the bottom.
    Scrollable, with no scrollbar showing. */
-.chatpanel .loglist {
+.chatpanel .sbox .loglist.sbox-body {
   margin: 0;
   scrollbar-width: none;
   mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
@@ -817,12 +820,9 @@ body.playing #app {
 .chatpanel .chatlist {
   margin: 0;
 }
-.chatpanel .loglist::-webkit-scrollbar {
-  display: none;
-}
 .loglist li {
   padding: 2px 0;
-  font-size: 14px;
+  font-size: 12.5px;
   color: var(--dim);
 }
 .loglist li:first-child {
@@ -1402,4 +1402,57 @@ body.gl3d .dcube.can {
 .matchline {
   font-weight: 700;
   color: var(--yellow);
+}
+
+/* ---- scrollbox.js: a scroller with a slim custom bar and soft fades at edges with more beyond
+   (as in the Parcels project) ---- */
+.sbox {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.sbox-body::-webkit-scrollbar {
+  display: none;
+}
+.sbox.more-below .sbox-body {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+}
+.sbox.more-above .sbox-body {
+  -webkit-mask-image: linear-gradient(transparent, #000 22px);
+  mask-image: linear-gradient(transparent, #000 22px);
+}
+.sbox.more-above.more-below .sbox-body {
+  -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 26px), transparent);
+}
+.sbar {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.sbox.scrolls > .sbar {
+  opacity: 1;
+}
+.sbar i {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+  background: linear-gradient(#9a8cff, #ff4fa8);
 }
