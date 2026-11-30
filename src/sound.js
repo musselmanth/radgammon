@@ -268,7 +268,11 @@ export function diceTrack(track, panAt, stepsPerSecond, set = diceSet) {
     else if (e.kind === 'wall')
       play(die('die-hard'), { at, pan, gain: 0.8 * level, rate: 0.82, lowpass: 2200 });
     else if (e.kind === 'slide') play(die('die-soft'), { at, pan, gain: 0.35, rate: 0.9 });
-    else play(die(e.s > 4 ? 'die-hard' : 'die-soft'), { at, pan, gain: 0.18 + 0.82 * level });
+    else {
+      // A little lower than recorded, so the dice sound heavier; hard landings get a low thump.
+      play(die(e.s > 4 ? 'die-hard' : 'die-soft'), { at, pan, gain: 0.18 + 0.82 * level, rate: 0.88 });
+      if (level > 0.45) tone(95, { at, pan, len: 0.09, gain: 0.22 * level, glide: 0.6 });
+    }
   }
   if (track.roll) rumble(track.roll, panAt(Math.floor(track.roll.length / 2)), stepsPerSecond);
 }

@@ -107,7 +107,7 @@ export function innerGeometry() {
 
 const STEP = 1 / 120; // physics step, seconds
 const MAX_STEPS = 600; // give up after 5 s
-const GRAVITY = 70; // die-lengths per second squared: a quick, decisive throw
+const GRAVITY = 95; // die-lengths per second squared: heavy dice that fall fast and land hard
 const IMPACT_MIN = 3.5; // the smallest jolt (die-lengths per second) that makes a sound: no settling ticks
 const CLACK_MIN = 3; // dice resting against each other jostle: only real knocks between them count
 
@@ -135,7 +135,7 @@ function simulateOnce(n, arena, dir, checkers) {
   const floorMat = new CANNON.Material('floor');
   const wallMat = new CANNON.Material('wall');
   world.addContactMaterial(
-    new CANNON.ContactMaterial(diceMat, floorMat, { friction: 0.5, restitution: 0.35 }),
+    new CANNON.ContactMaterial(diceMat, floorMat, { friction: 0.5, restitution: 0.22 }),
   );
   world.addContactMaterial(
     new CANNON.ContactMaterial(diceMat, wallMat, { friction: 0.05, restitution: 0.45 }),
@@ -197,10 +197,10 @@ function simulateOnce(n, arena, dir, checkers) {
     b.position.set(
       edge - dir * (rand(1.6, 1.9) + (i ? 0.5 : 0)), // well inside the frame; the second a little ahead
       midY + (n > 1 ? (i ? 0.95 : -0.95) : 0) + rand(-0.2, 0.2),
-      rand(1.6, 2.4),
+      rand(2.6, 3.4), // dropped from well above the board
     );
     b.quaternion.setFromEuler(rand(0, 6.3), rand(0, 6.3), rand(0, 6.3));
-    b.velocity.set(-dir * speed * rand(0.9, 1.1), drift + rand(-0.4, 0.4), rand(-2, 0));
+    b.velocity.set(-dir * speed * rand(0.9, 1.1), drift + rand(-0.4, 0.4), rand(-3, -1));
     // Rolling forward along the throw (-x times dir) turns about the board's normal crossed with
     // that direction: (0, -dir, 0). A little wobble on the other axes keeps it from looking scripted.
     b.angularVelocity.set(rand(-6, 6), -dir * spin * rand(0.85, 1.15), rand(-5, 5));
