@@ -1,0 +1,7 @@
+# Radgammon: the home page is for everyone; game sessions (/s/CODE) are private links.
+User-agent: *
+Allow: /
+Disallow: /s/
+Disallow: /api/
+
+Sitemap: https://radgammon.com/sitemap.xml

@@ -4,6 +4,8 @@ import './styles.css';
 import { createSession } from './net.js';
 import { savedSessions, saveSession, savedName, saveName } from './store.js';
 import { h } from './dom.js';
+import { registerServiceWorker } from './pwa.js';
+import { installCard } from './install.js';
 import { sessionScreen } from './session.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS } from '../shared/series.js';
@@ -17,13 +19,18 @@ function route() {
   current?.close();
   current = null;
   const code = parseCode(location.pathname.match(/^\/s\/([^/]+)/)?.[1]);
+  // Game sessions are private links: keep them out of search results.
+  robots.content = code ? 'noindex, nofollow' : 'index, follow';
+  document.title = code ? `Radgammon · ${code}` : 'Radgammon: play backgammon online with a friend';
   if (code) current = sessionScreen(app, code, go);
   else homeScreen();
 }
+const robots = document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'robots' }));
 
 /** Go to a path inside the app; `state` rides along in history.state (e.g. { join: true }). */
 function go(path, state = null) {
   history.pushState(state, '', path);
+  registerServiceWorker();
   route();
 }
 window.addEventListener('popstate', route);
@@ -198,43 +205,54 @@ function homeScreen() {
   );
 
   const saved = savedSessions();
+  const install = installCard();
   app.replaceChildren(
-    h('h1', {}, 'Radgammon'),
-    nameBox,
-    h(
-      'p',
-      { class: 'note name-note' },
-      'Saved in this browser. If you change it, your games show the new name.',
-    ),
-    error,
-    saved.length
-      ? h(
-          'section',
-          { class: 'card saved' },
-          h('h2', {}, 'Your sessions'),
-          h(
-            'ul',
-            {},
-            saved.map((s) =>
-              h(
-                'li',
-                {},
+    ...[
+      install.button,
+      h('h1', {}, 'Radgammon'),
+      h(
+        'p',
+        { class: 'tagline' },
+        'Play backgammon online with a friend. Free, no accounts: create a game and send the code.',
+      ),
+      install.card,
+      nameBox,
+      h(
+        'p',
+        { class: 'note name-note' },
+        'Saved in this browser. If you change it, your games show the new name.',
+      ),
+      error,
+      saved.length
+        ? h(
+            'section',
+            { class: 'card saved' },
+            h('h2', {}, 'Your sessions'),
+            h(
+              'ul',
+              {},
+              saved.map((s) =>
                 h(
-                  'a',
-                  { href: `/s/${s.code}`, onclick: (e) => (e.preventDefault(), go(`/s/${s.code}`)) },
-                  s.opponent ? `vs. ${s.opponent}` : 'Waiting for opponent',
-                  s.score ? `, ${s.score}` : '',
-                  h('span', { class: 'code' }, s.code),
+                  'li',
+                  {},
+                  h(
+                    'a',
+                    { href: `/s/${s.code}`, onclick: (e) => (e.preventDefault(), go(`/s/${s.code}`)) },
+                    s.opponent ? `vs. ${s.opponent}` : 'Waiting for opponent',
+                    s.score ? `, ${s.score}` : '',
+                    h('span', { class: 'code' }, s.code),
+                  ),
                 ),
               ),
             ),
-          ),
-        )
-      : null,
-    h('div', { class: 'forms' }, create, join),
+          )
+        : null,
+      h('div', { class: 'forms' }, create, join),
+    ].filter(Boolean), // (skip the parts that aren't there, e.g. no saved games)
   );
   syncMode();
   showName();
 }
 
+registerServiceWorker();
 route();

@@ -9,6 +9,8 @@ import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
 import * as sound from './sound.js';
+import { keepAwake, canFullscreen, isFullscreen, toggleFullscreen, installWay } from './pwa.js';
+import { installSheet } from './install.js';
 import { cleanName, restoreGame, REACTIONS, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS } from '../shared/series.js';
 import { apply, newGame, canDouble, canConfirm, legalNext } from '../shared/game.js';
@@ -111,6 +113,7 @@ export function sessionScreen(app, code, go) {
   const holder = h('div', { class: 'session-msg' }); // seat picking / not found, before the table
   app.replaceChildren(holder);
   document.body.classList.add('playing');
+  keepAwake(true); // no screen sleep mid-game
 
   /** One player's chip: name, connection dot, score, pips, clock and a slot for reaction bubbles. */
   function chip(seat) {
@@ -653,6 +656,8 @@ export function sessionScreen(app, code, go) {
         },
       ),
       toggle('Sound', sound.soundOn, () => sound.setSound(!sound.soundOn())),
+      canFullscreen() ? toggle('Full screen', isFullscreen, () => toggleFullscreen()) : null,
+      installWay() ? h('button', { role: 'menuitem', onclick: () => installSheet() }, 'Install app') : null,
       h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
     ];
   }
@@ -807,6 +812,7 @@ export function sessionScreen(app, code, go) {
       conn.close();
       document.querySelector('.popover')?._close();
       document.body.classList.remove('playing');
+      keepAwake(false);
     },
   };
 }

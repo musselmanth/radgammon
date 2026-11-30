@@ -3,8 +3,63 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Radgammon: play backgammon online with a friend</title>
+    <meta
+      name="description"
+      content="Free two-player online backgammon. No accounts: create a game, share the code and play in real time, with 3D dice, the doubling cube, match play, chat and reactions. Install it as an app on iPhone, Android or desktop."
+    />
+    <link rel="canonical" href="https://radgammon.com/" />
     <meta name="theme-color" content="#0d0b1f" />
-    <title>Radgammon</title>
+    <meta name="color-scheme" content="dark" />
+
+    <!-- App: installable, with icons for every platform -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Radgammon" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="application-name" content="Radgammon" />
+
+    <!-- Sharing: link previews in messages and social apps -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Radgammon" />
+    <meta property="og:url" content="https://radgammon.com/" />
+    <meta property="og:title" content="Radgammon: play backgammon online with a friend" />
+    <meta
+      property="og:description"
+      content="Free two-player online backgammon. No accounts: share a code and play in real time."
+    />
+    <meta property="og:image" content="https://radgammon.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Radgammon: backgammon with a friend, online. Free, no accounts." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Radgammon: play backgammon online with a friend" />
+    <meta
+      name="twitter:description"
+      content="Free two-player online backgammon. No accounts: share a code and play in real time."
+    />
+    <meta name="twitter:image" content="https://radgammon.com/og.png" />
+
+    <!-- Search engines: what this is -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Radgammon",
+        "url": "https://radgammon.com/",
+        "description": "Free two-player online backgammon. No accounts: share a code and play in real time.",
+        "applicationCategory": "GameApplication",
+        "genre": "Board game",
+        "operatingSystem": "Any (web browser; installable on iOS, Android, Windows and macOS)",
+        "image": "https://radgammon.com/og.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,7 +68,11 @@
     />
   </head>
   <body>
-    <main id="app"></main>
+    <main id="app">
+      <!-- What search engines and people without JavaScript see; replaced when the app starts. -->
+      <h1>Radgammon</h1>
+      <p>Play backgammon online with a friend. Free, no accounts: create a game and send the code.</p>
+    </main>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

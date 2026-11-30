@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Radgammon's app icon: a neon backgammon point with a pink and a cyan checker, on deep indigo.
+       Rendered to PNGs by scripts/icons.mjs. (Glow from gradients only: no SVG filters.) -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="18%" r="95%">
+      <stop offset="0" stop-color="#3a2580"/>
+      <stop offset="0.55" stop-color="#17113a"/>
+      <stop offset="1" stop-color="#0b0a1a"/>
+    </radialGradient>
+    <linearGradient id="point" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="point2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff3b8a" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff3b8a" stop-opacity="0.1"/>
+    </linearGradient>
+    <radialGradient id="pink" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#ffb3d1"/>
+      <stop offset="0.45" stop-color="#ff3b8a"/>
+      <stop offset="1" stop-color="#a3125a"/>
+    </radialGradient>
+    <radialGradient id="cyan" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#c9f8ff"/>
+      <stop offset="0.45" stop-color="#22e4ff"/>
+      <stop offset="1" stop-color="#0a7f99"/>
+    </radialGradient>
+    <radialGradient id="glowP" cx="50%" cy="50%" r="50%">
+      <stop offset="0.55" stop-color="#ff3b8a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff3b8a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowC" cx="50%" cy="50%" r="50%">
+      <stop offset="0.55" stop-color="#22e4ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#22e4ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- points: one rising from the bottom, one hanging from the top -->
+  <polygon points="96,512 256,120 416,512" fill="url(#point)"/>
+  <polygon points="20,0 120,250 220,0" fill="url(#point2)"/>
+  <polygon points="292,0 392,250 492,0" fill="url(#point2)"/>
+  <!-- checkers, with a soft glow under each -->
+  <circle cx="256" cy="398" r="118" fill="url(#glowP)"/>
+  <circle cx="256" cy="398" r="80" fill="url(#pink)"/>
+  <circle cx="256" cy="398" r="54" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="6"/>
+  <circle cx="256" cy="244" r="118" fill="url(#glowC)"/>
+  <circle cx="256" cy="244" r="80" fill="url(#cyan)"/>
+  <circle cx="256" cy="244" r="54" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="6"/>
+</svg>

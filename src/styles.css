@@ -157,9 +157,11 @@ button.info {
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0; /* shrink to fit a narrow phone instead of pushing Save off the edge */
 }
 .nameform label {
   flex: 1;
+  min-width: 0;
   margin: 0;
 }
 .note {
@@ -1464,4 +1466,64 @@ body.gl3d .dcube.can {
   width: 100%;
   border-radius: 3px;
   background: linear-gradient(#9a8cff, #ff4fa8);
+}
+
+/* ---- Getting the app (install.js) ---- */
+.tagline {
+  margin: -12px 0 18px;
+  text-align: center;
+  color: var(--dim);
+}
+.install-btn {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 5;
+  color: var(--cyan);
+  background: var(--glass);
+  border: 1px solid var(--line);
+}
+.install-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.install-head img {
+  flex: none;
+  border-radius: 12px;
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.5);
+}
+.install-head b {
+  display: block;
+  font-size: 17px;
+}
+.install-head small {
+  color: var(--dim);
+}
+.install p {
+  margin: 8px 0;
+}
+.install-steps {
+  margin: 6px 0;
+  padding-left: 22px;
+  line-height: 1.6;
+}
+.install-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.install-go .icon {
+  width: 18px;
+  height: 18px;
+}
+.link {
+  min-height: 0;
+  padding: 4px 0;
+  margin-left: 12px;
+  border: none;
+  background: none;
+  color: var(--dim);
+  text-decoration: underline;
 }

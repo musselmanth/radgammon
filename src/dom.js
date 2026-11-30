@@ -19,6 +19,8 @@ const ICONS = {
   menu: 'M5 12h.01M12 12h.01M19 12h.01',
   smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
   back: 'M15 5l-7 7 7 7',
+  install: 'M12 3v11M7 10l5 5 5-5M5 20h14',
+  fullscreen: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   close: 'M6 6l12 12M18 6L6 18',
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
 };

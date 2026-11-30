@@ -189,6 +189,16 @@ top in bold, sliding in; older lines fade out further down; scrollable with no s
 names are required on the home page before creating or joining, saved per browser and editable;
 opening a game sends the current name, so a changed name shows on both boards.
 
+**App and search** (phase 6): installable (manifest, a service worker caching the app shell,
+sounds and fonts; the API is never cached). The home page has a Get the app card, with the
+browser's Install button where it has one (Android, Windows/desktop Chrome and Edge) and steps
+for iPhone/iPad, Mac Safari and other Android browsers; Not now hides it behind a small install
+button in the corner. The game menu has Install app and a Full screen switch (where supported and
+not installed). The screen stays awake during a game. Icons (app, maskable, Apple, favicons) and
+the 1200x630 share image are drawn in scripts/art/ and rendered by scripts/icons.mjs. SEO: title,
+description, canonical, Open Graph and Twitter cards, JSON-LD, robots.txt (sessions disallowed)
+and sitemap.xml; session pages are marked noindex.
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)
@@ -197,5 +207,6 @@ opening a game sends the current name, so a changed name shows on both boards.
 4. ✅ Dice, doubling cube UI, end of game, scoring, rematch, series, dice stats; less cluttered
    layout with landscape sidebar, chat/log drawer, reactions by the player's name
 5. Sounds ✅, animations ✅ (checkers, dice, cube), chat and reactions ✅; win celebration still to do
-6. PWA, fullscreen, wake lock, responsive layouts, deploy pipeline
+6. ✅ PWA (manifest, service worker, install prompt per platform), fullscreen, wake lock, icons,
+   social image, SEO metadata, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting

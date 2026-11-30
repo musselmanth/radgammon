@@ -21,30 +21,32 @@ npm run format     # format with Prettier
 
 ## Files
 
-| Path                          | What's in it                                                                        |
-| ----------------------------- | ----------------------------------------------------------------------------------- |
-| `shared/rules.js`             | Board rules: position, legal moves, bearing off, results. Used by client and server |
-| `shared/game.js`              | One game as a state machine: opening roll, turns, cube, resign, timer auto-play     |
-| `shared/series.js`            | Scoring across games: points tally or match play, Crawford rule                     |
-| `shared/protocol.js`          | WebSocket messages, session codes, options, limits; shared by client and server     |
-| `shared/*.test.js`            | Tests for the above                                                                 |
-| `worker/index.js`             | The Worker (`/api/*` routes) and the `Session` Durable Object (storage, sockets)    |
-| `worker/sessionState.js`      | Session rules as pure functions: seats, joining, timer, auto-pass, chat, dice stats |
-| `worker/sessionState.test.js` | Tests for the session rules and protocol helpers                                    |
-| `scripts/sounds.py`           | Cuts the sound samples from Kenney's Casino Audio pack into `public/sounds/`        |
-| `scripts/smoke.mjs`           | Backend smoke test with two WebSocket clients                                       |
-| `src/main.js`                 | Front end entry: router and the home screen (create, join, saved sessions)          |
-| `src/session.js`              | The session screen: seat picking, top bar, player chips, prompts, reactions         |
-| `src/board.js`                | The board: draws a game from one player's side, tap/drag to move, cube              |
-| `src/gfx.js`                  | Switches the board to 3D when WebGL works; flat 2D dice otherwise                   |
-| `src/scene3d.js`              | The 3D layer (three.js): dice, checkers, cube, rim, bar and tray walls              |
-| `src/dice3d.js`               | The 3D die's carved shape, and its physics throw (cannon-es)                        |
-| `src/drawer.js`               | Slide-in drawer with chat and the game log                                          |
-| `src/scoreboard.js`           | Scoreboard sheet: score, history, streak, dice stats                                |
-| `src/dom.js`                  | DOM helpers: elements, icons, popovers, sheets                                      |
-| `src/sound.js`                | Sound: samples and synthesized sounds through Web Audio; dice synced to physics     |
-| `src/net.js`, `src/store.js`  | Reconnecting WebSocket; saved sessions, name and settings in localStorage           |
-| `wrangler.jsonc`              | Cloudflare config                                                                   |
+| Path                                | What's in it                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------- |
+| `shared/rules.js`                   | Board rules: position, legal moves, bearing off, results. Used by client and server |
+| `shared/game.js`                    | One game as a state machine: opening roll, turns, cube, resign, timer auto-play     |
+| `shared/series.js`                  | Scoring across games: points tally or match play, Crawford rule                     |
+| `shared/protocol.js`                | WebSocket messages, session codes, options, limits; shared by client and server     |
+| `shared/*.test.js`                  | Tests for the above                                                                 |
+| `worker/index.js`                   | The Worker (`/api/*` routes) and the `Session` Durable Object (storage, sockets)    |
+| `worker/sessionState.js`            | Session rules as pure functions: seats, joining, timer, auto-pass, chat, dice stats |
+| `worker/sessionState.test.js`       | Tests for the session rules and protocol helpers                                    |
+| `scripts/sounds.py`                 | Cuts the sound samples from Kenney's Casino Audio pack into `public/sounds/`        |
+| `scripts/icons.mjs`, `scripts/art/` | The icon and share-image art, rendered into `public/`                               |
+| `scripts/smoke.mjs`                 | Backend smoke test with two WebSocket clients                                       |
+| `src/main.js`                       | Front end entry: router and the home screen (create, join, saved sessions)          |
+| `src/session.js`                    | The session screen: seat picking, top bar, player chips, prompts, reactions         |
+| `src/board.js`                      | The board: draws a game from one player's side, tap/drag to move, cube              |
+| `src/gfx.js`                        | Switches the board to 3D when WebGL works; flat 2D dice otherwise                   |
+| `src/scene3d.js`                    | The 3D layer (three.js): dice, checkers, cube, rim, bar and tray walls              |
+| `src/dice3d.js`                     | The 3D die's carved shape, and its physics throw (cannon-es)                        |
+| `src/drawer.js`                     | Slide-in drawer with chat and the game log                                          |
+| `src/scoreboard.js`                 | Scoreboard sheet: score, history, streak, dice stats                                |
+| `src/dom.js`                        | DOM helpers: elements, icons, popovers, sheets                                      |
+| `src/sound.js`                      | Sound: samples and synthesized sounds through Web Audio; dice synced to physics     |
+| `src/pwa.js`, `src/install.js`      | Service worker, install prompt per platform, full screen, wake lock                 |
+| `src/net.js`, `src/store.js`        | Reconnecting WebSocket; saved sessions, name and settings in localStorage           |
+| `wrangler.jsonc`                    | Cloudflare config                                                                   |
 
 ## Coordinates
 
