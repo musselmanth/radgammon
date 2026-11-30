@@ -209,6 +209,8 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     const path = dests.get(pt);
     if (path) {
       c.classList.add('dest');
+      // Single-tap: a lit destination is only a preview (tapping it does nothing), so no hand cursor.
+      if (tapMoves.length) c.classList.add('preview');
       // The dice in the order they'll be played; pink when the move hits a blot on the way or there.
       const badge = div('badge', path.map((m) => m.die).join('+'));
       if (path.some((m) => m.hit)) badge.classList.add('hit');

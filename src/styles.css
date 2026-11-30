@@ -924,6 +924,10 @@ body.playing #app {
   --tri: rgba(255, 210, 63, 0.75);
   cursor: pointer;
 }
+.point.dest.preview,
+.tray.dest.preview {
+  cursor: default;
+}
 .point.dest .tri {
   opacity: 1;
   animation: dest-pulse 1.2s ease-in-out infinite;
