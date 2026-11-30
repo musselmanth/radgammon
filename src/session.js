@@ -653,52 +653,8 @@ export function sessionScreen(app, code, go) {
         },
       ),
       toggle('Sound', sound.soundOn, () => sound.setSound(!sound.soundOn())),
-      h('button', { role: 'menuitem', onclick: () => diceSoundSheet() }, 'Dice sound…'),
       h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
     ];
-  }
-
-  /**
-   * Choose the dice sound: each set can be played (a sample throw) before picking it. The choice
-   * is remembered and used for every roll from then on.
-   */
-  function diceSoundSheet() {
-    const rows = sound.DICE_SETS.map((d) => {
-      const radio = h('input', {
-        type: 'radio',
-        name: 'dice-sound',
-        value: d.id,
-        checked: sound.diceSound() === d.id,
-        onchange: () => sound.setDiceSound(d.id),
-      });
-      return h(
-        'div',
-        { class: 'soundrow' },
-        h('label', {}, radio, h('span', {}, h('b', {}, d.label), h('small', {}, d.about))),
-        h(
-          'button',
-          {
-            class: 'iconbtn play',
-            'aria-label': `Play ${d.label}`,
-            onclick: () => {
-              sound.previewDice(d.id);
-              radio.checked = true;
-              sound.setDiceSound(d.id);
-            },
-          },
-          '▶',
-        ),
-      );
-    });
-    sheet(
-      'Dice sound',
-      h(
-        'div',
-        { class: 'soundsets' },
-        h('p', { class: 'note' }, 'Tap ▶ to hear a throw. Your pick is used for every roll.'),
-        rows,
-      ),
-    );
   }
 
   /** Ask how much to resign for: a single game, a gammon or a backgammon, times the cube. */

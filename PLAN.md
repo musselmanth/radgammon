@@ -86,7 +86,7 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Chat lives in a slide-in drawer behind a button (hidden by default), with an unread badge. The
   drawer's second tab is the game log (rolls, each turn's moves, doubles, results).
   Messages are rate-limited and length-capped.
-- Reactions have their own picker (smiley button in the top bar), separate from chat, and never
+- Reactions have their own picker (smiley button in your player chip), separate from chat, and never
   appear in the chat. The emoji pops in a speech bubble next to the sender's name on both screens,
   then floats away (like emotes by player avatars in Catan Universe).
   Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦
