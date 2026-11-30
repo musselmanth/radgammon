@@ -56,6 +56,7 @@ export function newGame({ crawford = false } = {}) {
     resign: null, // a pending resignation offer: { from, level } (level 1, 2 or 3)
     result: null, // when over: { winner, kind, multiplier, cube, points }
     firstTurn: false, // the first turn, played with the two opening dice (one from each player)
+    openingTie: null, // after an opening tie: the tied dice, until the players roll again
   };
 }
 
@@ -124,12 +125,14 @@ export function apply(game, p, action, rng = Math.random) {
         const [a, b] = g.opening;
         if (a !== null && b !== null) {
           if (a === b) {
+            g.openingTie = [a, b]; // shown until each player rolls again
             g.opening = [null, null];
             events.push({ type: 'opening-tie' });
           } else {
             const first = a > b ? 0 : 1;
             beginMoving(g, first, [g.opening[first], g.opening[other(first)]]);
             g.firstTurn = true;
+            g.openingTie = null;
             events.push({ type: 'first-turn', player: first, dice: g.dice });
           }
         }

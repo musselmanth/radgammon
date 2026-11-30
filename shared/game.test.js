@@ -31,6 +31,7 @@ describe('opening roll', () => {
     const g = opened(4, 4);
     expect(g.phase).toBe('opening');
     expect(g.opening).toEqual([null, null]);
+    expect(g.openingTie).toEqual([4, 4]); // the tied dice stay on show until rolled again
   });
   it("can't roll twice", () => {
     const g = apply(newGame(), 0, { type: 'roll' }, diceRng(2)).game;

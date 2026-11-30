@@ -320,7 +320,12 @@ export function sessionScreen(app, code, go) {
     if (g.phase === 'over') s = 'Game over';
     else if (g.resign) s = `${you(g.resign.from)} offered to resign`;
     else if (g.phase === 'opening')
-      s = g.opening[me] === null ? 'Roll to see who goes first' : `Waiting for ${name(1 - me)} to roll`;
+      s =
+        g.opening[me] !== null
+          ? `Waiting for ${name(1 - me)} to roll`
+          : g.openingTie
+            ? 'Tie! Roll again'
+            : 'Roll to see who goes first';
     else if (g.phase === 'doubled') s = `${you(g.turn)} doubled to ${g.cube.value * 2}`;
     else if (g.phase === 'start') s = g.turn === me ? 'Your roll' : `${name(g.turn)} to roll`;
     else if (!g.played.length && !legalNext(g).length) s = `${you(g.turn)} can't move`;

@@ -205,7 +205,9 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     const shown = { left: null, right: null };
     if (g.phase === 'opening') {
       for (const p of [0, 1]) {
-        if (g.opening[p]) shown[sideOf(p)] = { values: [g.opening[p]], seat: p, roll: rolled.has(p) };
+        // Each player's opening die; after a tie, the tied die stays until that player rolls again.
+        const v = g.opening[p] ?? g.openingTie?.[p];
+        if (v) shown[sideOf(p)] = { values: [v], seat: p, roll: rolled.has(p) };
       }
     } else if (g.phase === 'moving') {
       // Which dice are used up: match the moves made against the dice by value.
