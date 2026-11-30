@@ -623,53 +623,36 @@ export function sessionScreen(app, code, go) {
 
   /** The ⋯ menu: invite link, auto-confirm, sound and dice sound. */
   function menuItems() {
-    const auto = h(
-      'button',
-      {
-        class: 'keep',
-        role: 'menuitemcheckbox',
-        'aria-checked': String(autoConfirm),
-        onclick: () => {
-          autoConfirm = !autoConfirm;
-          setPref('autoConfirm', autoConfirm);
-          auto.setAttribute('aria-checked', String(autoConfirm));
-        },
-      },
-      'Auto-confirm moves',
-    );
-    const tapOpt = h(
-      'button',
-      {
-        class: 'keep',
-        role: 'menuitemcheckbox',
-        'aria-checked': String(singleTap),
-        onclick: () => {
-          singleTap = !singleTap;
-          setPref('singleTap', singleTap);
-          tapOpt.setAttribute('aria-checked', String(singleTap));
-          if (state) show();
-        },
-      },
-      'Single-tap moves',
-    );
-    const snd = h(
-      'button',
-      {
-        class: 'keep',
-        role: 'menuitemcheckbox',
-        'aria-checked': String(sound.soundOn()),
-        onclick: () => {
-          sound.setSound(!sound.soundOn());
-          snd.setAttribute('aria-checked', String(sound.soundOn()));
-        },
-      },
-      'Sound',
-    );
+    /** A setting with an animated on/off switch: `get()` reads it, `flip()` toggles it. */
+    const toggle = (label, get, flip) => {
+      const item = h(
+        'button',
+        { class: 'keep setting', role: 'menuitemcheckbox', 'aria-checked': String(get()) },
+        h('span', {}, label),
+        h('span', { class: 'switch', 'aria-hidden': 'true' }, h('span', { class: 'knob' })),
+      );
+      item.addEventListener('click', () => {
+        flip();
+        item.setAttribute('aria-checked', String(get()));
+      });
+      return item;
+    };
     return [
       h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
-      auto,
-      tapOpt,
-      snd,
+      toggle(
+        'Auto-confirm moves',
+        () => autoConfirm,
+        () => setPref('autoConfirm', (autoConfirm = !autoConfirm)),
+      ),
+      toggle(
+        'Single-tap moves',
+        () => singleTap,
+        () => {
+          setPref('singleTap', (singleTap = !singleTap));
+          if (state) show();
+        },
+      ),
+      toggle('Sound', sound.soundOn, () => sound.setSound(!sound.soundOn())),
       h('button', { role: 'menuitem', onclick: () => diceSoundSheet() }, 'Dice sound…'),
       h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
     ];
