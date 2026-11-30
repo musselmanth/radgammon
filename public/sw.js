@@ -45,6 +45,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin && url.pathname.startsWith('/api/')) return; // live game traffic
   if (req.mode === 'navigate') return e.respondWith(networkFirst(req));
   const fonts = url.host === 'fonts.googleapis.com' || url.host === 'fonts.gstatic.com';
-  const ours = url.origin === location.origin && /^\/(assets|sounds)\/|\.(png|svg|ico|webmanifest)$/.test(url.pathname);
+  const ours =
+    url.origin === location.origin && /^\/(assets|sounds)\/|\.(png|svg|ico|webmanifest)$/.test(url.pathname);
   if (fonts || ours) e.respondWith(cacheFirst(req));
 });

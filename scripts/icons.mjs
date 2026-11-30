@@ -30,7 +30,9 @@ writeFileSync(path.join(art, 'icon-maskable.svg'), maskable);
 /** Render an SVG string to a square PNG of the given size. */
 async function png(svg, size, file) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
-  await page.setContent(`<style>html,body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
+  await page.setContent(
+    `<style>html,body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+  );
   await page.screenshot({ path: path.join(out, file), omitBackground: true });
   await page.close();
   console.log(file);
@@ -43,7 +45,14 @@ await png(icon, 48, 'favicon-48.png');
 await png(icon, 32, 'favicon-32.png');
 await png(maskable, 512, 'icon-maskable-512.png');
 copyFileSync(path.join(art, 'icon.svg'), path.join(out, 'favicon.svg'));
-execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(out, 'favicon-48.png'), path.join(out, 'favicon.ico')]);
+execFileSync('ffmpeg', [
+  '-v',
+  'error',
+  '-y',
+  '-i',
+  path.join(out, 'favicon-48.png'),
+  path.join(out, 'favicon.ico'),
+]);
 console.log('favicon.svg, favicon.ico');
 
 // The social sharing image.
