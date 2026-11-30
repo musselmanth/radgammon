@@ -206,7 +206,13 @@ export function sessionScreen(app, code, go) {
       } else if (msg.type === 'ended') {
         // The session was ended (by the other player, or by you on another device): back home.
         forgetSession(code);
-        const notice = msg.seat === state?.you ? 'You ended that session.' : `${msg.by} left the session.`;
+        const notice =
+          msg.seat === state?.you
+            ? { title: 'Session ended', text: 'You ended that session on another device.' }
+            : {
+                title: `${msg.by} left the session`,
+                text: `${msg.by} ended the session, so the game is over.`,
+              };
         go('/', { notice });
       } else if (msg.type === 'error') {
         if (msg.code === 'not-found') {

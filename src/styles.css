@@ -761,6 +761,10 @@ body.playing #app {
   min-height: 38px;
   padding: 6px 12px;
 }
+.icon-gear {
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
 .resignbtn .icon {
   fill: #fff; /* a white flag */
   stroke: #fff;
@@ -1610,12 +1614,19 @@ body.gl3d .dcube.can {
 .end-btn:hover {
   color: var(--pink);
 }
-.notice {
-  margin: 8px 0 0;
-  padding: 10px 14px;
-  border-radius: 12px;
-  text-align: center;
-  color: var(--ink);
-  background: rgba(255, 59, 138, 0.16);
-  border: 1px solid rgba(255, 59, 138, 0.4);
+.sheet.small {
+  width: min(380px, 100%);
+}
+.dialog p {
+  margin: 4px 0 14px;
+  line-height: 1.45;
+}
+.dialog .obtns {
+  justify-content: flex-end;
+}
+.dialog .obtns button {
+  min-width: 84px;
+}
+button.primary.danger {
+  background: linear-gradient(90deg, #ff3b5c, var(--pink));
 }

@@ -1,7 +1,7 @@
 // The Settings sheet, from the home page's gear button and the game's ⋯ menu: the play settings
 // (animated on/off switches) and syncing across your devices with a code (sync.js).
 // Changing a setting announces 'radgammon:settings', so an open game picks it up.
-import { h, sheet } from './dom.js';
+import { h, sheet, ask } from './dom.js';
 import { pref, setPref } from './store.js';
 import { soundOn, setSound } from './sound.js';
 import { syncState, syncNow, startSync, joinSync, stopSync, onSyncChange } from './sync.js';
@@ -93,8 +93,14 @@ export function openSettings() {
             'button',
             {
               type: 'button',
-              onclick: () =>
-                confirm('Stop syncing this device? Your other devices keep syncing.') && stopSync(),
+              onclick: async () => {
+                const yes = await ask(
+                  'Stop syncing here?',
+                  'This device stops syncing. Your other devices keep syncing.',
+                  { ok: 'Stop syncing' },
+                );
+                if (yes) stopSync();
+              },
             },
             'Stop syncing here',
           ),

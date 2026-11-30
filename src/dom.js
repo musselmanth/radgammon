@@ -22,7 +22,8 @@ const ICONS = {
   install: 'M12 3v11M7 10l5 5 5-5M5 20h14',
   fullscreen: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   fullscreenExit: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
-  gear: 'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM19.4 13.6l1.6 1.2-1.8 3.1-1.9-.7a7 7 0 0 1-1.8 1l-.3 2h-3.6l-.3-2a7 7 0 0 1-1.8-1l-1.9.7-1.8-3.1 1.6-1.2a7 7 0 0 1 0-2.2L3 10.2l1.8-3.1 1.9.7a7 7 0 0 1 1.8-1l.3-2h3.6l.3 2a7 7 0 0 1 1.8 1l1.9-.7 1.8 3.1-1.6 1.2a7 7 0 0 1 0 2.2z',
+  // The Parcels project's settings cog: a ring in a toothed wheel.
+  gear: 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
   close: 'M6 6l12 12M18 6L6 18',
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
 };
@@ -33,7 +34,7 @@ export function icon(name) {
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('icon');
+  svg.classList.add('icon', `icon-${name}`);
   const path = document.createElementNS(ns, 'path');
   path.setAttribute('d', ICONS[name]);
   svg.append(path);
@@ -50,7 +51,9 @@ export function sheet(title, content, { onClose, cls = '' } = {}) {
     document.removeEventListener('keydown', onKey);
     onClose?.();
   };
-  const onKey = (e) => e.key === 'Escape' && close();
+  // Escape closes only the top sheet (a question can sit over Settings).
+  const onKey = (e) =>
+    e.key === 'Escape' && [...document.querySelectorAll('.backdrop')].pop() === root && close();
   const root = h(
     'div',
     { class: 'backdrop', onclick: (e) => e.target === root && close() },
@@ -98,4 +101,59 @@ export function popover(anchor, content) {
     pop.style.bottom = `${window.innerHeight - r.top + 6}px`;
   else pop.style.top = `${r.bottom + 6}px`;
   return pop;
+}
+
+/**
+ * Ask a question in a sheet: `text`, with a confirm button (`ok`, the primary action) and Cancel.
+ * Resolves true if confirmed, false if cancelled or closed.
+ */
+export function ask(title, text, { ok = 'OK', danger = false } = {}) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const done = (yes) => {
+      if (answered) return;
+      answered = true;
+      s.close();
+      resolve(yes);
+    };
+    const s = sheet(
+      title,
+      h(
+        'div',
+        { class: 'dialog' },
+        h('p', {}, text),
+        h(
+          'div',
+          { class: 'obtns' },
+          h('button', { type: 'button', onclick: () => done(false) }, 'Cancel'),
+          h(
+            'button',
+            { type: 'button', class: `primary${danger ? ' danger' : ''}`, onclick: () => done(true) },
+            ok,
+          ),
+        ),
+      ),
+      { onClose: () => done(false), cls: 'small' },
+    );
+    s.el.querySelector('.primary').focus();
+  });
+}
+
+/** Tell the player something in a sheet, closed with OK (or ✕, the backdrop or Escape). */
+export function tell(title, text) {
+  const s = sheet(
+    title,
+    h(
+      'div',
+      { class: 'dialog' },
+      h('p', {}, text),
+      h(
+        'div',
+        { class: 'obtns' },
+        h('button', { type: 'button', class: 'primary', onclick: () => s.close() }, 'OK'),
+      ),
+    ),
+    { cls: 'small' },
+  );
+  s.el.querySelector('.primary').focus();
 }

@@ -3,7 +3,7 @@
 import './styles.css';
 import { createSession } from './net.js';
 import { savedSessions, saveSession, savedName, saveName, forgetSession } from './store.js';
-import { h } from './dom.js';
+import { h, ask, tell } from './dom.js';
 import { registerServiceWorker } from './pwa.js';
 import { installCard } from './install.js';
 import { fullscreenButton } from './fullscreen.js';
@@ -44,7 +44,11 @@ window.addEventListener('popstate', route);
  */
 async function endSession(s) {
   const who = s.opponent ? `${s.opponent} will be sent back to the home page.` : 'Nobody has joined it yet.';
-  if (!confirm(`End this session? ${who} The game can't be continued.`)) return;
+  const yes = await ask('End this session?', `${who} The game can't be continued.`, {
+    ok: 'End session',
+    danger: true,
+  });
+  if (!yes) return;
   try {
     const r = await fetch(`/api/session/${s.code}/end`, {
       method: 'POST',
@@ -53,7 +57,7 @@ async function endSession(s) {
     });
     if (!r.ok && r.status !== 403) throw new Error();
   } catch {
-    alert("Couldn't end the session. Check your connection and try again.");
+    tell("Couldn't end the session", 'Check your connection and try again.');
     return;
   }
   forgetSession(s.code);
@@ -244,7 +248,6 @@ function homeScreen() {
         ),
         fullscreenButton(),
       ),
-      history.state?.notice ? h('p', { class: 'notice', role: 'status' }, history.state.notice) : null,
       h('h1', {}, 'Radgammon'),
       h(
         'p',
@@ -298,6 +301,12 @@ function homeScreen() {
   );
   syncMode();
   showName();
+  // A message to show on arriving here (e.g. the other player ended the session), once.
+  const notice = history.state?.notice;
+  if (notice) {
+    history.replaceState({ ...history.state, notice: null }, '');
+    tell(notice.title, notice.text);
+  }
 }
 
 registerServiceWorker();
