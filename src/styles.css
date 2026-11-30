@@ -209,16 +209,33 @@ body.playing #app {
   max-width: 900px;
   margin: 0 auto;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  /* Portrait: top bar, players, status, the board (as big as the width allows, leaving the chat
+     panel at least 130px), then chat and game log in the rest. */
+  grid-template-areas: 'top' 'players' 'status' 'board' 'chat';
+  grid-template-rows:
+    auto auto auto minmax(0, min(calc((min(100vw, 900px) - 16px) / 1.219), calc(100dvh - 330px)))
+    minmax(130px, 1fr);
   gap: 6px;
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
 .side {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+  display: contents; /* its parts are placed on the table's grid */
+}
+.topbar {
+  grid-area: top;
+}
+.players {
+  grid-area: players;
+}
+.status {
+  grid-area: status;
+}
+.board-wrap {
+  grid-area: board;
+}
+.chatpanel {
+  grid-area: chat;
 }
 .topbar {
   display: flex;
@@ -373,33 +390,33 @@ body.playing #app {
 .bubble {
   position: absolute;
   left: 4px;
-  top: -24px;
+  top: -22px; /* beside the name, over the chip, clear of the top bar */
   z-index: 20;
   padding: 2px 8px;
   border-radius: 16px 16px 16px 4px;
-  font-size: 28px;
-  line-height: 1.25;
+  font-size: 46px;
+  line-height: 1.2;
   background: rgba(255, 255, 255, 0.94);
   box-shadow:
     0 4px 14px rgba(0, 0, 0, 0.45),
     0 0 16px color-mix(in srgb, var(--seat) 60%, transparent);
   pointer-events: none;
   transform-origin: bottom left;
-  animation: bubble 3s ease-out forwards;
+  animation: bubble 5.5s ease-out forwards;
 }
 @keyframes bubble {
   0% {
     transform: scale(0.2);
     opacity: 0;
   }
-  10% {
+  6% {
     transform: scale(1.2);
     opacity: 1;
   }
-  20% {
+  12% {
     transform: scale(1);
   }
-  80% {
+  85% {
     transform: translateY(-4px);
     opacity: 1;
   }
@@ -422,29 +439,23 @@ body.playing #app {
   place-items: center;
   container-type: size;
 }
+/* Landscape: the board on the left; on the right, the top bar, the opponent's chip, the status,
+   chat and game log, and your chip at the bottom (like the board: their side top, yours bottom). */
 @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
   .table {
     max-width: none;
-    grid-template-columns: minmax(0, 1fr) clamp(190px, 24vw, 270px);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .side {
-    order: 2;
+    grid-template-columns: minmax(0, 1fr) clamp(262px, 27vw, 320px);
+    grid-template-areas: 'board top' 'board opp' 'board status' 'board chat' 'board me';
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   }
   .players {
     display: contents;
   }
   .chip:not(.me) {
-    order: 1;
-  }
-  .status {
-    order: 2;
-    flex: 1;
-    display: grid;
-    place-items: center;
+    grid-area: opp;
   }
   .chip.me {
-    order: 3;
+    grid-area: me;
   }
 }
 
@@ -688,40 +699,44 @@ body.playing #app {
   font-size: 11px;
   color: var(--dim);
 }
-.drawer-root {
-  position: fixed;
-  inset: 0;
-  z-index: 25;
-  pointer-events: none;
-  transition: background 0.2s;
-}
-.drawer-root.open {
-  pointer-events: auto;
-  background: rgba(5, 4, 15, 0.45);
-}
-.drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(360px, 92vw);
+.chatpanel {
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom)) 12px;
-  background: #140f33;
-  border-left: 1px solid var(--line);
-  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
-  transform: translateX(105%);
-  transition: transform 0.22s ease-out;
+  padding: 6px 10px 8px;
+  border-radius: 12px;
+  background: var(--glass);
+  border: 1px solid var(--line);
 }
-.drawer-root.open .drawer {
-  transform: none;
+.chatpanel .chatform input {
+  min-height: 38px;
+  padding: 6px 10px;
 }
-.drawer header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.chatpanel .chatform button {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+.tabs .badge-count {
+  position: static;
+  display: inline-block;
+  margin-left: 6px;
+}
+.resignbtn {
+  min-height: 0;
+  padding: 6px 12px;
+  margin-right: 4px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.chip {
+  padding-right: 48px;
+}
+.chip .react-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--yellow);
 }
 .tabs {
   display: flex;
@@ -742,9 +757,10 @@ body.playing #app {
 .chatlist,
 .loglist {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   list-style: none;
-  margin: 8px 0;
+  margin: 6px 0;
   padding: 0;
 }
 .chatlist li {

@@ -172,6 +172,11 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Known gap: on doubles, the four "moves left" dots stay under the dice slots, while the 3D dice
   land wherever the throw takes them.
 
+**Table layout (revised)**: chat and the game log are built into the table, no drawer: under the
+board in portrait, between the two player chips in the landscape sidebar. The reactions button is
+in your own player chip; reaction bubbles are big and stay up ~5 s. The top bar has a Resign
+button (when you may resign) instead of the reaction and chat buttons.
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)

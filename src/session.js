@@ -36,11 +36,7 @@ export function sessionScreen(app, code, go) {
   // ---- Layout (built once; show() fills it in) ----
   const conn_ = h('span', { class: 'conn', role: 'status' });
   const codeBtn = h('button', { class: 'codebtn', onclick: () => invite() }, code);
-  const reactBtn = h(
-    'button',
-    { class: 'iconbtn', 'aria-label': 'Reactions', onclick: () => popover(reactBtn, reactionPicker) },
-    icon('smile'),
-  );
+  const resignBtn = h('button', { class: 'resignbtn', onclick: () => resign() }, 'Resign');
   const scoreBtn = h(
     'button',
     { class: 'iconbtn', 'aria-label': 'Scoreboard', onclick: () => state && openScoreboard(state) },
@@ -96,8 +92,7 @@ export function sessionScreen(app, code, go) {
         codeBtn,
         conn_,
         h('span', { class: 'spacer' }),
-        reactBtn,
-        drawer.button,
+        resignBtn,
         scoreBtn,
         menuBtn,
       ),
@@ -105,6 +100,7 @@ export function sessionScreen(app, code, go) {
       status,
     ),
     h('div', { class: 'board-wrap' }, board.el),
+    drawer.el, // chat and game log: under the board in portrait, between the players in landscape
   );
   const holder = h('div', { class: 'session-msg' }); // seat picking / not found, before the table
   app.replaceChildren(holder);
@@ -120,11 +116,19 @@ export function sessionScreen(app, code, go) {
       clock: h('span', { class: 'clock' }),
       bubbles: h('span', { class: 'bubbles', 'aria-live': 'polite' }),
     };
+    // Your own chip has the reactions button.
+    parts.react = h(
+      'button',
+      { class: 'iconbtn react-btn', 'aria-label': 'Reactions', hidden: true },
+      icon('smile'),
+    );
+    parts.react.addEventListener('click', () => popover(parts.react, reactionPicker));
     parts.el = h(
       'div',
       { class: `chip p${seat}` },
       h('div', { class: 'who' }, parts.dot, parts.name, parts.bubbles),
       h('div', { class: 'nums' }, parts.score, parts.pips, parts.clock),
+      parts.react,
     );
     return parts;
   }
@@ -162,7 +166,7 @@ export function sessionScreen(app, code, go) {
       else if (msg.type === 'welcome') {
         saveSession(code, { token: msg.token, seat: msg.seat });
         pending.clear();
-        if (!table.isConnected) app.replaceChildren(table, drawer.el);
+        if (!table.isConnected) app.replaceChildren(table);
         show(msg.state);
         drawer.setChat(msg.chat);
       } else if (msg.type === 'state') {
@@ -285,6 +289,9 @@ export function sessionScreen(app, code, go) {
       c.pips.textContent = game ? `${pipCount(game.pos, p)} pips` : '';
     }
     status.textContent = statusText();
+    for (const p of [0, 1]) chips[p].react.hidden = p !== me;
+    const gm = game;
+    resignBtn.hidden = !(gm && gm.phase !== 'over' && gm.phase !== 'doubled' && !gm.resign);
 
     const g = game ?? restoreGame(newGame());
     const rolled = events.filter((e) => e.type === 'roll' || e.type === 'opening-roll').map((e) => e.player);
@@ -595,10 +602,8 @@ export function sessionScreen(app, code, go) {
     );
   }
 
-  /** The ⋯ menu: invite link, auto-confirm, sound and dice sound, resign. */
+  /** The ⋯ menu: invite link, auto-confirm, sound and dice sound. */
   function menuItems() {
-    const g = game;
-    const canResign = g && g.phase !== 'over' && g.phase !== 'doubled' && !g.resign;
     const auto = h(
       'button',
       {
@@ -631,7 +636,6 @@ export function sessionScreen(app, code, go) {
       auto,
       snd,
       h('button', { role: 'menuitem', onclick: () => diceSoundSheet() }, 'Dice sound…'),
-      canResign ? h('button', { role: 'menuitem', onclick: () => resign() }, 'Resign…') : null,
       h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
     ];
   }
