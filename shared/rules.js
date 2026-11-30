@@ -187,18 +187,26 @@ export function gameResult(pos, winner) {
 /** The board point (1..24, player 0's numbering) for player p's own point i. */
 export const boardPoint = (p, i) => (p === 0 ? i : 25 - i);
 
-/** Whether move path a is a better way to reach a spot than b: fewer moves, then smaller dice. */
+/**
+ * Whether move path a is a better way to reach a spot than b: fewer moves; then hitting (when one
+ * way round hits a blot and the other doesn't, players mean to hit; to go round without hitting
+ * they move one die at a time); then smaller dice (bearing off with the exact die); then the
+ * bigger die first. Never depends on the order the dice were rolled in.
+ */
 function betterPath(a, b) {
   if (a.length !== b.length) return a.length < b.length;
+  const hits = (p) => p.filter((m) => m.hit).length;
+  if (hits(a) !== hits(b)) return hits(a) > hits(b);
   const sum = (p) => p.reduce((n, m) => n + m.die, 0);
-  return sum(a) < sum(b);
+  if (sum(a) !== sum(b)) return sum(a) < sum(b);
+  return a[0].die > b[0].die;
 }
 
 /**
  * Where the checker on point `from` can go next, for tap-to-move: a Map from destination (1..24,
  * or 0 = off) to the list of moves that gets it there. One move for a single die; several when the
  * same checker carries on with the next dice (the combined total). When there's more than one way,
- * picks the fewest moves, then the smallest dice (e.g. bearing off with the exact die).
+ * picks by betterPath: fewest moves, then hitting, then smallest dice, then the bigger die first.
  */
 export function destinations(plays, played, from) {
   const out = new Map();

@@ -973,6 +973,11 @@ body.playing #app {
   white-space: nowrap;
   pointer-events: none;
 }
+.badge.hit {
+  color: #fff;
+  background: var(--pink);
+  box-shadow: 0 0 10px rgba(255, 59, 138, 0.8);
+}
 .top .badge {
   bottom: 2px;
 }

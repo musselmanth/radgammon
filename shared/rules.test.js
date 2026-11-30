@@ -218,6 +218,25 @@ describe('tap destinations', () => {
     expect(d.get(7)).toHaveLength(3);
   });
 
+  it('a combined move takes the way round that hits, whatever order the dice were rolled in', () => {
+    // My checker on 24 moving 9 with 5-4; opponent blots 5 away (my 19 = their 6) or 4 away (my 20 = their 5).
+    const route = (blots, dice) => {
+      const pos = position({ 24: 1, 6: 14 }, { ...blots, 13: 15 - Object.keys(blots).length });
+      return path(destinations(legalPlays(pos, 0, dice), [], 24), 15);
+    };
+    for (const dice of [
+      [5, 4],
+      [4, 5],
+    ]) {
+      expect(route({ 6: 1 }, dice)).toBe('24/19 19/15'); // hits on 19 (the 5 first)
+      expect(route({ 5: 1 }, dice)).toBe('24/20 20/15'); // hits on 20 (the 4 first)
+      expect(route({ 6: 1, 5: 1 }, dice)).toBe('24/19 19/15'); // both hit one: the bigger die first
+    }
+    const pos = position({ 24: 1, 6: 14 }, { 6: 1, 13: 14 });
+    const moves = destinations(legalPlays(pos, 0, [4, 5]), [], 24).get(15);
+    expect(moves[0].hit).toBe(true);
+  });
+
   it('bearing off prefers the exact die', () => {
     const pos = position({ 4: 1, 1: 14 }, { 24: 15 });
     const d = destinations(legalPlays(pos, 0, [6, 4]), [], 4);
