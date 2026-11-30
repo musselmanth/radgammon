@@ -177,7 +177,7 @@ function simulateOnce(n, arena, dir, checkers) {
   const rand = (a, b) => a + Math.random() * (b - a);
   // One throw, as from a cup or a hand: the dice leave together, heading the same way and
   // tumbling forward over the same axis at about the same rate, each a little different.
-  const speed = rand(11, 14);
+  const speed = rand(7, 9.5); // gentle: they stop around the middle of the half
   const drift = rand(-1.5, 1.5); // the throw's sideways angle, shared
   const spin = rand(24, 32); // forward tumble, radians per second: several turns over the board
   const bodies = [];
@@ -195,7 +195,7 @@ function simulateOnce(n, arena, dir, checkers) {
     const edge = dir > 0 ? arena.x1 : arena.x0;
     const midY = (arena.y0 + arena.y1) / 2;
     b.position.set(
-      edge - dir * (rand(0.7, 0.9) + (i ? 0.5 : 0)), // the second die a little ahead
+      edge - dir * (rand(1.6, 1.9) + (i ? 0.5 : 0)), // well inside the frame; the second a little ahead
       midY + (n > 1 ? (i ? 0.95 : -0.95) : 0) + rand(-0.2, 0.2),
       rand(1.6, 2.4),
     );
@@ -295,15 +295,24 @@ function simulateOnce(n, arena, dir, checkers) {
  * Throw `values` (1 or 2 dice) into `arena` from the `dir` side and record it. Each track gets
  * `fix`: the turn to apply to the drawn die (inside the physics orientation) so the rolled value
  * ends up on the side that landed facing up. Throws that leave a die tilted (leaning on the other
- * one, a wall or a checker) or up on a checker are thrown again.
+ * one or a checker) or up on a checker, or that take a die near the frame, are thrown again.
  */
 export function throwDice(values, arena, dir, checkers = []) {
   let sim = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
+  let best = null;
+  for (let attempt = 0; attempt < 12; attempt++) {
     sim = simulateOnce(values.length, arena, dir, checkers);
-    const ok = sim.tracks.every((t) => topSide(lastQuat(t)).flat > 0.985 && t.pos[t.pos.length - 1] < 0.6);
-    if (ok) break;
+    const flat = sim.tracks.every((t) => topSide(lastQuat(t)).flat > 0.985 && t.pos[t.pos.length - 1] < 0.6);
+    // Keep the dice off the frame: no wall hits, and never within a die-width of a wall.
+    const room = Math.min(...sim.tracks.map((t) => clearance(t, arena)));
+    const clear = room >= 1 && sim.tracks.every((t) => !t.events.some((e) => e.kind === 'wall'));
+    if (flat && clear) {
+      best = sim;
+      break;
+    }
+    if (flat && (!best || room > best.room)) best = Object.assign(sim, { room });
   }
+  sim = best ?? sim;
   sim.tracks.forEach((t, i) => {
     const landed = SIDES[topSide(lastQuat(t)).side];
     const wanted = SIDES.find((s) => s[2] === values[i]);
@@ -312,6 +321,17 @@ export function throwDice(values, arena, dir, checkers = []) {
     t.fix = new THREE.Quaternion().setFromUnitVectors(sideNormal(wanted), sideNormal(landed));
   });
   return sim;
+}
+
+/** How close a track ever comes to the arena's walls, in die-lengths (from the die's centre, less half a die). */
+function clearance(t, a) {
+  let room = Infinity;
+  for (let k = 0; k < t.pos.length; k += 3) {
+    const x = t.pos[k];
+    const y = t.pos[k + 1];
+    room = Math.min(room, x - a.x0, a.x1 - x, y - a.y0, a.y1 - y);
+  }
+  return room - 0.5;
 }
 
 /** A track's final orientation. */
