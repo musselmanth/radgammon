@@ -1,7 +1,7 @@
 // Radgammon's service worker: makes the app installable and quick to open. Pages come from the
 // network first (falling back to the last copy when offline); the built files, sounds, icons and
 // fonts come from the cache first, filled as they're used. The multiplayer API is never cached.
-const CACHE = 'radgammon-v2'; // bump to refresh cached files (e.g. new icons)
+const CACHE = 'radgammon-v3'; // bump to refresh cached files (e.g. new icons)
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {

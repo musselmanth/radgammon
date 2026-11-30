@@ -205,10 +205,9 @@ function homeScreen() {
   );
 
   const saved = savedSessions();
-  const install = installCard();
+  const installSection = installCard();
   app.replaceChildren(
     ...[
-      install.button,
       h('h1', {}, 'Radgammon'),
       h(
         'p',
@@ -247,7 +246,7 @@ function homeScreen() {
           )
         : null,
       h('div', { class: 'forms' }, create, join),
-      install.card, // installing as an app, at the bottom
+      installSection, // installing as an app, at the bottom
     ].filter(Boolean), // (skip the parts that aren't there, e.g. no saved games)
   );
   syncMode();

@@ -1,11 +1,10 @@
-// Installing as an app: the home page's install section (at the bottom), the small install button
-// that brings it back, and the install sheet (from the game menu). What it says depends on the
+// Installing as an app: the home page's install section (at the bottom) and the install sheet
+// (from the game menu). What it says depends on the
 // device (pwa.js installWay): an Install now link that opens the browser's install dialog on
 // Android, Windows and desktop Chrome/Edge, or the steps for iPhone/iPad, Mac Safari and others.
 // Nothing shows once it's installed.
 import { h, icon, sheet } from './dom.js';
 import { installWay, promptInstall, onInstallChange } from './pwa.js';
-import { pref, setPref } from './store.js';
 
 /** A link that opens the browser's install dialog (or, if it isn't offering one right now, `fallback`). */
 function installLink(done, fallback) {
@@ -90,49 +89,16 @@ export function installSheet() {
   );
 }
 
-/**
- * The home page's install card and the small install button that brings it back once dismissed.
- * Returns { card, button }: either may be hidden; both update when installing becomes possible.
- */
+/** The home page's install section (hidden on devices where it's already installed). */
 export function installCard() {
   const card = h('section', { class: 'card install' });
-  const button = h(
-    'button',
-    {
-      class: 'iconbtn install-btn',
-      'aria-label': 'Install the app',
-      title: 'Install the app',
-      onclick: () => {
-        setPref('installDismissed', false);
-        draw();
-      },
-    },
-    icon('install'),
-  );
-  /** Show the card, the button, or neither. */
+  /** Fill it in for this device, or hide it. */
   function draw() {
     const way = installWay();
-    const dismissed = pref('installDismissed', false);
-    card.hidden = !way || dismissed;
-    button.hidden = !way || !dismissed;
-    if (card.hidden) return;
-    card.replaceChildren(
-      head(),
-      ...steps(way, draw),
-      h(
-        'button',
-        {
-          class: 'link not-now',
-          onclick: () => {
-            setPref('installDismissed', true);
-            draw();
-          },
-        },
-        'Not now',
-      ),
-    );
+    card.hidden = !way;
+    if (way) card.replaceChildren(head(), ...steps(way, draw));
   }
   onInstallChange(draw);
   draw();
-  return { card, button };
+  return card;
 }

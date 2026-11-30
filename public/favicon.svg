@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Radgammon's app icon: a die in front of a synthwave sunset (striped sun over a neon grid),
+  <!-- Radgammon's app icon: two dice in front of a synthwave sunset (striped sun over a neon grid),
        on deep indigo. Rendered to PNGs by scripts/icons.mjs. (Glow from gradients only.) -->
   <defs>
     <radialGradient id="bg" cx="50%" cy="30%" r="85%">
@@ -48,18 +48,28 @@
     <path d="M256 300 L-300 512 M256 300 L-90 512 M256 300 L100 512 M256 300 L256 512 M256 300 L412 512 M256 300 L602 512 M256 300 L812 512"/>
     <path d="M0 318 H512 M0 344 H512 M0 382 H512 M0 440 H512"/>
   </g>
-  <!-- the die, tilted, with a cyan glow behind it -->
-  <circle cx="256" cy="352" r="150" fill="url(#dieGlow)"/>
-  <g transform="translate(256 352) rotate(-12)">
-    <rect x="-92" y="-92" width="184" height="184" rx="34" fill="#0b0a1a" opacity="0.35" transform="translate(8 10)"/>
-    <rect x="-92" y="-92" width="184" height="184" rx="34" fill="url(#face)"/>
-    <rect x="-92" y="-92" width="184" height="184" rx="34" fill="none" stroke="#22e4ff" stroke-width="5"/>
+  <!-- two dice, tilted, with a cyan glow behind them -->
+  <ellipse cx="256" cy="360" rx="210" ry="140" fill="url(#dieGlow)"/>
+  <g transform="translate(176 352) rotate(-14)">
+    <rect x="-74" y="-74" width="148" height="148" rx="28" fill="#0b0a1a" opacity="0.35" transform="translate(7 9)"/>
+    <rect x="-74" y="-74" width="148" height="148" rx="28" fill="url(#face)"/>
+    <rect x="-74" y="-74" width="148" height="148" rx="28" fill="none" stroke="#22e4ff" stroke-width="4"/>
     <g fill="#1a1240">
-      <circle cx="-48" cy="-48" r="17"/>
-      <circle cx="48" cy="-48" r="17"/>
-      <circle cx="0" cy="0" r="17"/>
-      <circle cx="-48" cy="48" r="17"/>
-      <circle cx="48" cy="48" r="17"/>
+      <circle cx="-38" cy="-38" r="14"/>
+      <circle cx="38" cy="-38" r="14"/>
+      <circle cx="0" cy="0" r="14"/>
+      <circle cx="-38" cy="38" r="14"/>
+      <circle cx="38" cy="38" r="14"/>
+    </g>
+  </g>
+  <g transform="translate(340 372) rotate(11)">
+    <rect x="-74" y="-74" width="148" height="148" rx="28" fill="#0b0a1a" opacity="0.35" transform="translate(7 9)"/>
+    <rect x="-74" y="-74" width="148" height="148" rx="28" fill="url(#face)"/>
+    <rect x="-74" y="-74" width="148" height="148" rx="28" fill="none" stroke="#22e4ff" stroke-width="4"/>
+    <g fill="#1a1240">
+      <circle cx="-38" cy="-38" r="14"/>
+      <circle cx="0" cy="0" r="14"/>
+      <circle cx="38" cy="38" r="14"/>
     </g>
   </g>
 </svg>

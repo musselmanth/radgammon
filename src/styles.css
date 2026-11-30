@@ -1474,15 +1474,7 @@ body.gl3d .dcube.can {
   text-align: center;
   color: var(--dim);
 }
-.install-btn {
-  position: fixed;
-  top: max(10px, env(safe-area-inset-top));
-  right: max(10px, env(safe-area-inset-right));
-  z-index: 5;
-  color: var(--cyan);
-  background: var(--glass);
-  border: 1px solid var(--line);
-}
+
 .install-head {
   display: flex;
   align-items: center;
@@ -1531,13 +1523,4 @@ body.gl3d .dcube.can {
 .install-go .icon {
   width: 18px;
   height: 18px;
-}
-.link {
-  min-height: 0;
-  padding: 4px 0;
-  margin-left: 12px;
-  border: none;
-  background: none;
-  color: var(--dim);
-  text-decoration: underline;
 }
