@@ -67,8 +67,9 @@ export function sheet(title, content, { onClose, cls = '' } = {}) {
 }
 
 /**
- * Toggle a popover menu under `anchor` holding `content()`. Clicking outside or picking an item
- * closes it. Returns the open popover, or null when it was just closed.
+ * Toggle a popover menu under `anchor` (or over it, near the bottom of the screen) holding
+ * `content()`. Clicking outside or picking an item closes it. Returns the open popover, or null
+ * when it was just closed.
  */
 export function popover(anchor, content) {
   const open = document.querySelector('.popover');
@@ -76,7 +77,6 @@ export function popover(anchor, content) {
   if (open?._anchor === anchor) return null;
   const pop = h('div', { class: 'popover', role: 'menu' }, content());
   const r = anchor.getBoundingClientRect();
-  pop.style.top = `${r.bottom + 6}px`;
   pop.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   const outside = (e) => !pop.contains(e.target) && !anchor.contains(e.target) && pop._close();
   pop._anchor = anchor;
@@ -87,5 +87,10 @@ export function popover(anchor, content) {
   pop.addEventListener('click', (e) => e.target.closest('button:not(.keep)') && pop._close());
   document.addEventListener('pointerdown', outside, true);
   document.body.append(pop);
+  // Below the button, or above it when there isn't room below (e.g. your chip at the bottom).
+  const height = pop.offsetHeight;
+  if (r.bottom + 6 + height > window.innerHeight - 8 && r.top - 6 - height > 8)
+    pop.style.bottom = `${window.innerHeight - r.top + 6}px`;
+  else pop.style.top = `${r.bottom + 6}px`;
   return pop;
 }
