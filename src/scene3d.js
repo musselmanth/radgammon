@@ -739,14 +739,14 @@ export function createDie3d(slot) {
   /** Colour and transparency (used dice fade). */
   function applyLook() {
     if (!materials) return;
-    materials[0].color.setHex(DIE_TINT[seat ?? 0]);
+    // A used die is dimmed, not see-through: transparent, its dark inner box would show through.
+    materials[0].color.setHex(DIE_TINT[seat ?? 0]).multiplyScalar(used ? 0.32 : 1);
     materials[0].emissive.setHex(active ? DIE_TINT[seat ?? 0] : 0x000000);
     materials[0].emissiveIntensity = active ? 0.45 : 0;
-    for (const m of materials) {
-      m.opacity = used ? 0.35 : 1;
-      m.depthWrite = !used;
-    }
-    outer.castShadow = !used;
+    materials[1].color.setHex(used ? 0x0a0618 : 0x1d1546);
+    materials[0].clearcoat = used ? 0.3 : 1;
+    materials[0].envMapIntensity = used ? 0.25 : 1; // reflections would brighten it back up
+    for (const m of materials) m.opacity = 1;
   }
 
   /** Start playing back a recorded throw (from dice3d.throwDice). */
