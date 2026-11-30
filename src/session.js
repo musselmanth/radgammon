@@ -36,7 +36,11 @@ export function sessionScreen(app, code, go) {
   // ---- Layout (built once; show() fills it in) ----
   const conn_ = h('span', { class: 'conn', role: 'status' });
   const codeBtn = h('button', { class: 'codebtn', onclick: () => invite() }, code);
-  const resignBtn = h('button', { class: 'resignbtn', onclick: () => resign() }, 'Resign');
+  const resignBtn = h(
+    'button',
+    { class: 'iconbtn resignbtn', 'aria-label': 'Resign', title: 'Resign', onclick: () => resign() },
+    icon('flag'),
+  );
   const scoreBtn = h(
     'button',
     { class: 'iconbtn', 'aria-label': 'Scoreboard', onclick: () => state && openScoreboard(state) },
