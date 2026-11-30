@@ -83,6 +83,8 @@ export function join(session, { seat, name, token, connected, now }) {
   if (cur) {
     if (connected[seat]) fail(`${cur.name} is already playing in that seat`);
     cur.token = token;
+    const n = cleanName(name);
+    if (n) cur.name = n; // the name set in this browser
   } else {
     const n = cleanName(name);
     if (!n) fail('Enter your name');
@@ -107,6 +109,18 @@ function startGame(s, now) {
 
 /** The seat that created the session: it chooses the format of a rematch. */
 export const HOST = 0;
+
+/**
+ * Set seat `seat`'s player name (it's saved per browser and sent on connecting, so a player who
+ * changed it sees it on the board). Returns the session, unchanged when the name is the same or empty.
+ */
+export function rename(session, seat, name) {
+  const n = cleanName(name);
+  if (!n || !session.seats[seat] || session.seats[seat].name === n) return session;
+  const s = structuredClone(session);
+  s.seats[seat].name = n;
+  return s;
+}
 
 /** Who the timer is running for: the player who has to act, or null when both do (opening roll). */
 export function clockOn(g) {

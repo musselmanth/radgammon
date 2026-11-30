@@ -5,6 +5,7 @@ import {
   join,
   act,
   ready,
+  rename,
   tick,
   nextAlarm,
   isExpired,
@@ -112,15 +113,25 @@ describe('seats', () => {
     expect(() => join(s, { seat: 1, name: ' ', token: 't', connected: NONE, now: T0 })).toThrow(SessionError);
   });
 
-  it('a seat nobody is connected to can be claimed from a new browser, keeping its name', () => {
+  it('a seat nobody is connected to can be claimed from a new browser', () => {
     const s = seated();
     expect(() => join(s, { seat: 0, name: 'Eve', token: 'new', connected: [true, false], now: T0 })).toThrow(
       /already playing/,
     );
-    const s2 = join(s, { seat: 0, name: 'Eve', token: 'new', connected: [false, true], now: T0 });
-    expect(s2.seats[0]).toEqual({ name: 'Ann', token: 'new' });
+    const s2 = join(s, { seat: 0, name: undefined, token: 'new', connected: [false, true], now: T0 });
+    expect(s2.seats[0]).toEqual({ name: 'Ann', token: 'new' }); // no name given: keeps the seat's
     expect(seatForToken(s2, 'tok-a')).toBe(null);
     expect(s2.game).toEqual(s.game); // claiming doesn't restart the game
+  });
+
+  it('a player can change their name; claiming a seat with a name renames it', () => {
+    let s = seated();
+    expect(rename(s, 1, '  Bobby ')).not.toBe(s);
+    expect(rename(s, 1, '  Bobby ').seats[1].name).toBe('Bobby');
+    expect(rename(s, 1, 'Bob')).toBe(s); // unchanged: same object
+    expect(rename(s, 1, '   ')).toBe(s);
+    s = join(s, { seat: 0, name: 'Annie', token: 'new', connected: NONE, now: T0 });
+    expect(s.seats[0]).toEqual({ name: 'Annie', token: 'new' });
   });
 
   it('the view hides tokens and the plays list', () => {

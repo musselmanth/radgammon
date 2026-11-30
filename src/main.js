@@ -160,6 +160,11 @@ function homeScreen() {
   app.replaceChildren(
     h('h1', {}, 'Radgammon'),
     h('label', { class: 'name' }, 'Your name ', name),
+    h(
+      'p',
+      { class: 'note name-note' },
+      'Saved in this browser. Change it any time: your games show the new name.',
+    ),
     error,
     saved.length
       ? h(
@@ -188,6 +193,18 @@ function homeScreen() {
     h('div', { class: 'forms' }, create, join),
   );
   syncMode();
+  // A name is needed to create or join: the buttons wait for one, and it's saved as it's typed.
+  const syncName = () => {
+    const ok = !!cleanName(name.value);
+    for (const b of app.querySelectorAll('.forms button[type=submit]')) b.disabled = !ok;
+    if (ok) {
+      saveName(cleanName(name.value));
+      error.textContent = '';
+    }
+  };
+  name.addEventListener('input', syncName);
+  syncName();
+  if (!cleanName(name.value)) name.focus();
 }
 
 route();

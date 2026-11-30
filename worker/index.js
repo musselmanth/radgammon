@@ -127,6 +127,11 @@ export class Session extends DurableObject {
       const found = S.seatForToken(this.session, msg.token);
       if (found === null)
         return send(ws, { type: 'seats', seats: S.seatsInfo(this.session, this.connected()) });
+      const renamed = S.rename(this.session, found, msg.name); // they may have changed their name
+      if (renamed !== this.session) {
+        this.session = renamed;
+        await this.save();
+      }
       return this.seat(ws, found, msg.token);
     }
 

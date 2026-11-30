@@ -250,7 +250,14 @@ export function sessionScreen(app, code, go) {
         { class: 'card' },
         h('h2', {}, free.length ? 'Which one are you?' : 'This game is full'),
         free.map((s) =>
-          h('button', { class: 'primary', onclick: () => conn.send({ type: 'join', seat: s.i }) }, s.name),
+          h(
+            'button',
+            {
+              class: 'primary',
+              onclick: () => conn.send({ type: 'join', seat: s.i, name: savedName() || undefined }),
+            },
+            s.name,
+          ),
         ),
         free.length
           ? h('p', { class: 'note' }, 'Both seats are taken. Pick yours to carry on from this browser.')

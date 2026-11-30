@@ -3,8 +3,10 @@
  * sides use to shape what goes over the WebSocket. Pure functions, no I/O.
  *
  * Client -> server (JSON):
- *   { type: 'hello', token }              reconnect with a saved token (null when you have none)
- *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to)
+ *   { type: 'hello', token, name }        reconnect with a saved token (null when you have none);
+ *                                         the browser's current name renames the seat if changed
+ *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to;
+ *                                         claiming a filled seat with a name renames it)
  *   { type: 'action', action, seq }       a game action (see shared/game.js apply()); seq is echoed
  *                                         back as `ack` on the resulting state or error
  *   { type: 'ready', options }            ready for the next game (both must be); after a match the

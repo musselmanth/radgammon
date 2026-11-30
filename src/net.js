@@ -1,7 +1,7 @@
 // The connection to a session: a WebSocket that reconnects by itself (with backoff) and sends
 // 'hello' with the saved token each time, so the server resends the full state. See
 // shared/protocol.js for the messages.
-import { savedSession } from './store.js';
+import { savedSession, savedName } from './store.js';
 
 const PING_MS = 25_000;
 
@@ -36,7 +36,13 @@ export function connect(code, { onMessage, onStatus }) {
     ws.onopen = () => {
       retry = 0;
       onStatus('open');
-      ws.send(JSON.stringify({ type: 'hello', token: savedSession(code)?.token ?? null }));
+      ws.send(
+        JSON.stringify({
+          type: 'hello',
+          token: savedSession(code)?.token ?? null,
+          name: savedName() || null,
+        }),
+      );
       pinger = setInterval(() => ws.readyState === 1 && ws.send('ping'), PING_MS);
     };
     ws.onmessage = (e) => {
