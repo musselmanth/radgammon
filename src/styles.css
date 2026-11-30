@@ -431,17 +431,19 @@ body.playing #app {
   }
 }
 @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  /* The bubble's pointed corner sits level with the middle of the player's name. */
   .bubbles {
     left: auto;
     right: 100%;
-    top: 50%;
+    top: 17px;
   }
   .bubble {
     --dx: -22px;
     --dy: 0px;
     left: auto;
     right: 6px;
-    top: -34px;
+    top: -2px;
+    font-size: 34px; /* a little smaller, so it stays on screen beside the bottom chip */
     border-radius: 16px 4px 16px 16px;
     transform-origin: right center;
   }
