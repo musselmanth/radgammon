@@ -28,9 +28,6 @@ function div(cls, ...children) {
   return el;
 }
 
-/** The only item of a list, or undefined if there are none or several. */
-const onlyOne = (list) => (list.length === 1 ? list[0] : undefined);
-
 /** A button with a class and click handler. */
 function button(label, cls, on, enabled = true) {
   const b = document.createElement('button');
@@ -328,8 +325,10 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
   /** A tap on point pt: move there if it's a destination, else pick up / put down a checker. */
   function tap(pt) {
     if (tapMoves.length) {
-      // Single-tap: a checker moves by the chosen die; a destination only one checker reaches works too.
-      const m = tapMoves.find((x) => x.from === pt) ?? onlyOne(tapMoves.filter((x) => x.to === pt));
+      // Single-tap: tapping a checker moves it by the chosen die (the usual way in backgammon apps).
+      // The lit destinations only show where checkers would land; tapping them does nothing, so a
+      // spot that's both always means "move this checker".
+      const m = tapMoves.find((x) => x.from === pt);
       if (m) onMoves([m]);
       return;
     }

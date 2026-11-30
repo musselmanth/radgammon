@@ -179,7 +179,7 @@ button (when you may resign) instead of the reaction and chat buttons.
 
 **Single-tap moves** (a setting in the ⋯ menu, remembered per browser): one die is chosen, the
 highest playable; every spot any checker can reach with it lights up at once; tapping a checker
-moves it by that die, then the other die is chosen. Small die buttons next to Undo/Confirm show the
+moves it by that die (only checkers respond to taps; the lit destinations are a preview), then the other die is chosen. Small die buttons next to Undo/Confirm show the
 chosen die and switch to the other; the chosen 3D die glows. Dragging still works for any move.
 Combined moves (one checker using both dice) prefer the way round that hits, never depending on the
 order the dice were rolled in; a hitting move's badge is pink.
