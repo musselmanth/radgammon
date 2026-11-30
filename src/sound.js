@@ -77,9 +77,9 @@ export const DICE_SETS = [
     clack: 2,
   },
 ];
-let diceSet = DICE_SETS.some((d) => d.id === pref('diceSound2', 'synth'))
-  ? pref('diceSound2', 'synth')
-  : 'synth';
+let diceSet = DICE_SETS.some((d) => d.id === pref('diceSound3', 'felt'))
+  ? pref('diceSound3', 'felt')
+  : 'felt';
 
 let ctx = null;
 let master = null;
@@ -199,7 +199,7 @@ export const diceSound = () => diceSet;
 export function setDiceSound(id) {
   if (!DICE_SETS.some((d) => d.id === id)) return;
   diceSet = id;
-  setPref('diceSound2', id);
+  setPref('diceSound3', id);
   if (ctx) loadDice(id);
 }
 

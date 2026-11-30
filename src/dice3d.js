@@ -107,8 +107,8 @@ export function innerGeometry() {
 
 const STEP = 1 / 120; // physics step, seconds
 const MAX_STEPS = 600; // give up after 5 s
-const GRAVITY = 45; // die-lengths per second squared: snappy, with enough airtime to tumble
-const IMPACT_MIN = 1.4; // the smallest jolt (die-lengths per second) that makes a sound
+const GRAVITY = 70; // die-lengths per second squared: a quick, decisive throw
+const IMPACT_MIN = 3.5; // the smallest jolt (die-lengths per second) that makes a sound: no settling ticks
 const CLACK_MIN = 3; // dice resting against each other jostle: only real knocks between them count
 
 /** The side (index into SIDES) facing up for a die turned by quaternion q, and how flat it lies. */
@@ -135,7 +135,7 @@ function simulateOnce(n, arena, dir, checkers) {
   const floorMat = new CANNON.Material('floor');
   const wallMat = new CANNON.Material('wall');
   world.addContactMaterial(
-    new CANNON.ContactMaterial(diceMat, floorMat, { friction: 0.35, restitution: 0.45 }),
+    new CANNON.ContactMaterial(diceMat, floorMat, { friction: 0.5, restitution: 0.35 }),
   );
   world.addContactMaterial(
     new CANNON.ContactMaterial(diceMat, wallMat, { friction: 0.05, restitution: 0.45 }),
@@ -177,7 +177,7 @@ function simulateOnce(n, arena, dir, checkers) {
   const rand = (a, b) => a + Math.random() * (b - a);
   // One throw, as from a cup or a hand: the dice leave together, heading the same way and
   // tumbling forward over the same axis at about the same rate, each a little different.
-  const speed = rand(9, 12);
+  const speed = rand(11, 14);
   const drift = rand(-1.5, 1.5); // the throw's sideways angle, shared
   const spin = rand(24, 32); // forward tumble, radians per second: several turns over the board
   const bodies = [];
@@ -188,8 +188,8 @@ function simulateOnce(n, arena, dir, checkers) {
       material: diceMat,
       linearDamping: 0.1,
       angularDamping: 0.04,
-      sleepSpeedLimit: 0.2,
-      sleepTimeLimit: 0.15,
+      sleepSpeedLimit: 0.5,
+      sleepTimeLimit: 0.05,
     });
     // Let go just inside the roller's edge, in the air, tumbling, thrown across the board.
     const edge = dir > 0 ? arena.x1 : arena.x0;
@@ -217,6 +217,14 @@ function simulateOnce(n, arena, dir, checkers) {
   let steps = 0;
   let still = 0;
   while (steps < MAX_STEPS) {
+    // Once a die is slow and on the board, it stops properly instead of rocking and wobbling.
+    // After 0.65 s every die is braked, so a throw is over in under a second.
+    const late = steps > 0.65 / STEP;
+    for (const b of bodies) {
+      const slow = b.position.z < 0.62 && b.velocity.length() < 4 && b.angularVelocity.length() < 10;
+      b.linearDamping = slow || late ? 0.95 : 0.25;
+      b.angularDamping = slow || late ? 0.98 : 0.25;
+    }
     world.step(STEP);
     steps++;
     const touching = bodies.map(() => new Set());
@@ -270,7 +278,7 @@ function simulateOnce(n, arena, dir, checkers) {
       (b) => b.sleepState === CANNON.Body.SLEEPING || b.velocity.length() + b.angularVelocity.length() < 0.05,
     );
     still = resting ? still + 1 : 0;
-    if (still > 12) break;
+    if (still > 4) break;
   }
   return {
     steps,
