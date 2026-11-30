@@ -583,8 +583,7 @@ export function sessionScreen(app, code, go) {
     const b = h('span', { class: 'bubble' }, emoji);
     b.addEventListener('animationend', () => b.remove());
     const slot = chips[seat].bubbles;
-    while (slot.children.length >= 3) slot.firstElementChild.remove();
-    slot.append(b);
+    slot.replaceChildren(b); // a new reaction replaces that player's previous one straight away
   }
 
   /** The reaction picker (top bar). */
