@@ -1294,6 +1294,19 @@ body.gl3d .dcube.can {
   background: none;
   color: var(--dim);
 }
+.nextline {
+  margin: 10px 0 0;
+  color: var(--dim);
+}
+.nextline.them {
+  color: var(--cyan);
+  font-weight: 700;
+}
+.rematch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .matchline {
   font-weight: 700;
   color: var(--yellow);

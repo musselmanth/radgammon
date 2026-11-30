@@ -9,7 +9,8 @@ import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
 import * as sound from './sound.js';
-import { cleanName, restoreGame, REACTIONS } from '../shared/protocol.js';
+import { cleanName, restoreGame, REACTIONS, TIMER_OPTIONS } from '../shared/protocol.js';
+import { MATCH_LENGTHS } from '../shared/series.js';
 import { apply, newGame, canDouble, canConfirm, legalNext } from '../shared/game.js';
 import { pipCount } from '../shared/rules.js';
 
@@ -416,7 +417,7 @@ export function sessionScreen(app, code, go) {
       mw !== null && lastMatch
         ? `${mw === me ? 'You win' : `${name(mw)} wins`} the match ${lastMatch.score[mw]}–${lastMatch.score[1 - mw]}!`
         : null;
-    const again = series.mode === 'tally' ? 'Rematch' : mw !== null ? 'New match' : 'Next game';
+    const prompt = nextStep(mw !== null);
     return h(
       'div',
       { class: `ocard result ${won ? 'win' : 'lose'}${mw !== null ? ' match' : ''}` },
@@ -424,11 +425,117 @@ export function sessionScreen(app, code, go) {
       h('div', { class: 'plus' }, `+${r.points}`),
       h('p', { class: 'note' }, how, r.cube > 1 ? ` · cube ${r.cube}` : ''),
       matchLine ? h('p', { class: 'matchline' }, matchLine) : null,
+      prompt.line ? h('p', { class: `nextline${prompt.waiting ? '' : ' them'}` }, prompt.line) : null,
       h(
         'div',
         { class: 'obtns' },
-        h('button', { class: 'primary', onclick: () => conn.send({ type: 'next-game' }) }, again),
+        prompt.button,
         h('button', { onclick: () => openScoreboard(state) }, 'Scoreboard'),
+      ),
+    );
+  }
+
+  /**
+   * What comes after a finished game, for the end-of-game card: { line, button, waiting }. Both
+   * players must be ready. Within a match (or a points tally) that's the next game. After a match
+   * it's a rematch: the host chooses its format, the guest accepts it.
+   */
+  function nextStep(rematch) {
+    const me = state.you;
+    const other = name(1 - me);
+    const [mine, theirs] = [state.ready[me], state.ready[1 - me]];
+    const done = h('button', { disabled: true }, '✓ Ready');
+    const go = (label, onclick) => h('button', { class: 'primary', onclick }, label);
+    const ready = (options) => conn.send({ type: 'ready', options });
+    if (!rematch) {
+      if (mine) return { line: `Waiting for ${other}…`, button: done, waiting: true };
+      return {
+        line: theirs ? `${other} is ready for the next game` : null,
+        button: go('Next game', () => ready()),
+      };
+    }
+    if (me === state.host) {
+      if (mine) return { line: `Waiting for ${other} to accept…`, button: done, waiting: true };
+      return {
+        line: theirs ? `${other} wants a rematch: choose the format` : null,
+        button: go('Rematch…', () => rematchSheet()),
+      };
+    }
+    const p = state.proposal;
+    if (mine)
+      return { line: `Waiting for ${name(state.host)} to set up the rematch…`, button: done, waiting: true };
+    if (p)
+      return {
+        line: `${name(state.host)} proposes ${formatText(p)}`,
+        button: go("I'm ready", () => ready()),
+      };
+    return { line: null, button: go('Rematch', () => ready()) };
+  }
+
+  /** A game format in words: "a match to 7 · Crawford · 60 s timer". */
+  function formatText(o) {
+    const parts = [o.mode === 'match' ? `a match to ${o.matchLength}` : 'a points tally'];
+    if (o.mode === 'match' && o.crawford) parts.push('Crawford');
+    if (o.timer) parts.push(`${o.timer} s timer`);
+    return parts.join(' · ');
+  }
+
+  /** The host chooses the rematch's format (starting from the current one) and proposes it. */
+  function rematchSheet() {
+    const o = state.options;
+    const mode = h(
+      'select',
+      {},
+      h('option', { value: 'match', selected: o.mode === 'match' }, 'Match'),
+      h('option', { value: 'tally', selected: o.mode === 'tally' }, 'Points tally'),
+    );
+    const length = h(
+      'select',
+      {},
+      MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === (o.matchLength ?? 5) }, `to ${n}`)),
+    );
+    const crawford = h('input', { type: 'checkbox', checked: o.mode !== 'match' || o.crawford });
+    const timer = h(
+      'select',
+      {},
+      TIMER_OPTIONS.map((t) =>
+        h('option', { value: t, selected: t === o.timer }, t ? (t < 60 ? `${t}s` : `${t / 60} min`) : 'Off'),
+      ),
+    );
+    const matchOnly = h(
+      'div',
+      {},
+      h('label', {}, 'Length ', length),
+      h('label', {}, crawford, ' Crawford rule'),
+    );
+    const sync = () => (matchOnly.hidden = mode.value !== 'match');
+    mode.addEventListener('change', sync);
+    sync();
+    const sh = sheet(
+      'Rematch',
+      h(
+        'form',
+        {
+          class: 'rematch',
+          onsubmit: (e) => {
+            e.preventDefault();
+            conn.send({
+              type: 'ready',
+              options: {
+                mode: mode.value,
+                matchLength: Number(length.value),
+                crawford: crawford.checked,
+                timer: Number(timer.value),
+              },
+            });
+            sh.close();
+          },
+        },
+        h('p', { class: 'note' }, `Choose the format; ${name(1 - state.you)} accepts it to start.`),
+        h('label', {}, 'Scoring ', mode),
+        matchOnly,
+        h('label', {}, 'Turn timer ', timer),
+        h('button', { class: 'primary' }, 'Propose rematch'),
       ),
     );
   }
@@ -644,6 +751,9 @@ export function sessionScreen(app, code, go) {
         return resultSound(events);
       case 'resign-offer':
         if (e.player !== me) sound.chatPop();
+        return;
+      case 'ready':
+        if (e.player !== me && !events.some((x) => x.type === 'new-game')) sound.chatPop(); // your turn to say
         return;
       default:
     }

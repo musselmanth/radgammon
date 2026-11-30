@@ -4,7 +4,7 @@ import {
   createSession,
   join,
   act,
-  nextGame,
+  ready,
   tick,
   nextAlarm,
   isExpired,
@@ -154,10 +154,10 @@ describe('game actions and scoring', () => {
     expect(s.dice[0].rolls).toBe(0); // the opening roll isn't counted as a roll
   });
 
-  it('a finished game is added to the series once, then next-game starts a new one', () => {
+  it('a finished game is added to the series once; the next starts when both are ready', () => {
     const opts = { now: T0, rng: Math.random };
     let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
-    expect(() => nextGame(s, opts)).toThrow(SessionError);
+    expect(() => ready(s, 0, opts)).toThrow(SessionError); // not over yet
     s = act(s, 0, { type: 'resign', level: 2 }, opts).session;
     const r = act(s, 1, { type: 'accept-resign' }, opts);
     s = r.session;
@@ -166,8 +166,16 @@ describe('game actions and scoring', () => {
     expect(s.series.history).toHaveLength(1);
     expect(s.series.nextIsCrawford).toBe(true);
     expect(s.clock.deadline).toBe(null);
-    const n = nextGame(s, opts);
-    expect(n.events).toEqual([{ type: 'new-game', gameNo: 2 }]);
+    const one = ready(s, 1, opts); // Bob first: nothing starts until Ann is ready too
+    expect(one.events).toEqual([{ type: 'ready', player: 1 }]);
+    expect(one.session.game.phase).toBe('over');
+    expect(viewFor(one.session, 0, NONE, T0).ready).toEqual([false, true]);
+    const n = ready(one.session, 0, opts);
+    expect(n.events).toEqual([
+      { type: 'ready', player: 0 },
+      { type: 'new-game', gameNo: 2 },
+    ]);
+    expect(n.session.ready).toEqual([false, false]);
     expect(n.session.game.phase).toBe('opening');
     expect(n.session.game.crawford).toBe(true); // Bob is at match point: Crawford game
     expect(n.session.series.history).toHaveLength(1);
@@ -181,7 +189,48 @@ describe('game actions and scoring', () => {
     expect(r.events).toContainEqual({ type: 'match-won', player: 0 });
     expect(r.session.lastMatchWinner).toBe(0);
     expect(r.session.series.matchesWon).toEqual([1, 0]);
-    expect(nextGame(r.session, opts).session.lastMatchWinner).toBe(null);
+  });
+
+  it('rematch: the guest asks, the host chooses the format, the guest accepts it, then it starts', () => {
+    const opts = { now: T0, rng: Math.random };
+    let s = opened(seated({ mode: 'match', matchLength: 3, timer: 30 }), 6, 1);
+    s = act(s, 1, { type: 'resign', level: 3 }, opts).session;
+    s = act(s, 0, { type: 'accept-resign' }, opts).session; // Ann wins the match
+    // The guest asks first: no game yet, the host still has to choose.
+    s = ready(s, 1, opts).session;
+    expect(s.game.phase).toBe('over');
+    expect(s.proposal).toBe(null);
+    const options = { mode: 'match', matchLength: 7, crawford: false, timer: 60 };
+    s = ready(s, 0, { ...opts, options }).session;
+    expect(s.game.phase).toBe('over'); // the guest still has to accept this format
+    expect(s.ready).toEqual([true, false]);
+    const r = ready(s, 1, opts);
+    expect(r.events.at(-1)).toEqual({ type: 'new-game', gameNo: 2 });
+    const n = r.session;
+    expect(n.options).toEqual(options);
+    expect(n.series.matchLength).toBe(7);
+    expect(n.series.crawford).toBe(false);
+    expect(n.series.points).toEqual([0, 0]);
+    expect(n.series.matchesWon).toEqual([1, 0]); // the record is kept
+    expect(n.lastMatchWinner).toBe(null);
+  });
+
+  it('rematch: the host proposes first, and it waits for the guest', () => {
+    const opts = { now: T0, rng: Math.random };
+    let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
+    s = act(s, 0, { type: 'resign', level: 3 }, opts).session;
+    s = act(s, 1, { type: 'accept-resign' }, opts).session; // Bob wins the match
+    s = ready(s, 0, { ...opts, options: { mode: 'tally' } }).session;
+    expect(s.game.phase).toBe('over');
+    expect(viewFor(s, 1, NONE, T0).proposal).toEqual({
+      mode: 'tally',
+      matchLength: null,
+      crawford: false,
+      timer: 0,
+    });
+    s = ready(s, 1, opts).session;
+    expect(s.game.phase).toBe('opening');
+    expect(s.series.mode).toBe('tally');
   });
 });
 

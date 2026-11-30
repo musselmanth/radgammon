@@ -126,8 +126,11 @@ This file records what was decided and why, and tracks the build phases. Update 
   the home screen's Join form joins straight away.
 - Claiming a disconnected seat from a new browser keeps that seat's name and invalidates the old
   browser's token.
-- The game starts when the second player joins. Either player can press Next game / Rematch after a
-  game ends.
+- The game starts when the second player joins. After a game, both players press Next game before
+  the next one starts; whoever presses first waits, and the other is prompted.
+- After a match is won it's a Rematch: the host (the session's creator) chooses the format (points
+  or match, length, Crawford, timer) and proposes it; the other player sees it and presses I'm
+  ready to start. Match points start fresh; games and matches won are kept.
 - The turn timer restarts whenever the game starts waiting on something new (a new turn, a double, a
   resignation offer); moving checkers doesn't reset it. On the opening roll it runs for both players.
 - Rolls with no legal moves pass on the server after 1.8 s.

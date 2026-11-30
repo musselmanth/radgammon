@@ -160,8 +160,8 @@ export class Session extends DurableObject {
         await this.save();
         return this.broadcast(r.events, { ackWs: ws, ack: msg.seq });
       }
-      case 'next-game': {
-        const r = S.nextGame(this.session, { now });
+      case 'ready': {
+        const r = S.ready(this.session, seat, { options: msg.options, now });
         this.session = r.session;
         await this.save();
         return this.broadcast(r.events);

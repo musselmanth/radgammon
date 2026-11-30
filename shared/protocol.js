@@ -7,7 +7,8 @@
  *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to)
  *   { type: 'action', action, seq }       a game action (see shared/game.js apply()); seq is echoed
  *                                         back as `ack` on the resulting state or error
- *   { type: 'next-game' }                 start the next game once this one is over (rematch)
+ *   { type: 'ready', options }            ready for the next game (both must be); after a match the
+ *                                         host includes the rematch's options (see cleanOptions)
  *   { type: 'chat', text }                a chat message
  *   { type: 'react', emoji }              one of REACTIONS
  *   'ping'                                answered with 'pong' (keeps the connection alive)

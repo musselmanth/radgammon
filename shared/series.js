@@ -55,6 +55,23 @@ export function recordGame(series, result, at = Date.now()) {
   return { series: s, matchWinner };
 }
 
+/**
+ * The series with a new format for the next match (a rematch): mode, match length and Crawford.
+ * Starts fresh match points; games and matches won so far, and the history, are kept.
+ */
+export function changeFormat(series, { mode, matchLength, crawford }) {
+  const fresh = newSeries({ mode, matchLength, crawford });
+  return {
+    ...structuredClone(series),
+    mode: fresh.mode,
+    matchLength: fresh.matchLength,
+    crawford: fresh.crawford,
+    points: [0, 0],
+    crawfordDone: false,
+    nextIsCrawford: false,
+  };
+}
+
 /** The current winning streak: { player, count } for whoever won the last games in a row, or null. */
 export function streak(series) {
   const h = series.history;

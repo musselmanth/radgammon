@@ -10,7 +10,7 @@
  */
 import { newGame, apply, timeout, RuleError } from '../shared/game.js';
 import { other } from '../shared/rules.js';
-import { newSeries, recordGame } from '../shared/series.js';
+import { newSeries, recordGame, changeFormat } from '../shared/series.js';
 import { cleanName, cleanChat, cleanOptions, stripGame, REACTIONS } from '../shared/protocol.js';
 
 export class SessionError extends Error {}
@@ -48,6 +48,8 @@ export function createSession({ code, name, options, token, now }) {
     gameNo: 0,
     recorded: false, // whether the current (finished) game has been added to the series
     lastMatchWinner: null, // set when the last game finished a match
+    ready: [false, false], // after a game: who has pressed Next game / Rematch
+    proposal: null, // after a match: the host's format for the rematch (game options), once chosen
     clock: { key: null, deadline: null }, // turn timer; key says what we're waiting on
     autoPassAt: null,
     dice: [newDiceStats(), newDiceStats()],
@@ -97,9 +99,14 @@ function startGame(s, now) {
   s.gameNo++;
   s.recorded = false;
   s.lastMatchWinner = null;
+  s.ready = [false, false];
+  s.proposal = null;
   s.clock = { key: null, deadline: null };
   updateClock(s, now);
 }
+
+/** The seat that created the session: it chooses the format of a rematch. */
+export const HOST = 0;
 
 /** Who the timer is running for: the player who has to act, or null when both do (opening roll). */
 export function clockOn(g) {
@@ -167,12 +174,33 @@ export function act(session, seat, action, { now, rng }) {
 }
 
 /** Start the next game after one finishes (the rematch button; either player may press it). */
-export function nextGame(session, { now }) {
+/**
+ * A player is ready for what comes after a finished game: both must be before it starts. Within a
+ * match (or a points tally) that's the next game. After a match, it's a rematch: the host also
+ * chooses its format (`options`: mode, match length, Crawford, timer), and it starts once the
+ * other player has accepted that. Returns { session, events }.
+ */
+export function ready(session, seat, { options, now }) {
   if (!session.game || session.game.phase !== 'over') fail('The game is still going');
   const s = structuredClone(session);
-  startGame(s, now);
+  s.ready ??= [false, false]; // sessions from before this existed
   s.lastActive = now;
-  return { session: s, events: [{ type: 'new-game', gameNo: s.gameNo }] };
+  const rematch = s.lastMatchWinner !== null;
+  if (rematch && seat === HOST) {
+    s.proposal = cleanOptions(options ?? s.options); // the host chooses the rematch's format
+    s.ready[1 - seat] = false; // the guest accepts this format, even if they asked first
+  }
+  s.ready[seat] = true;
+  const events = [{ type: 'ready', player: seat }];
+  if (s.ready[0] && s.ready[1] && (!rematch || s.proposal)) {
+    if (rematch) {
+      s.options = s.proposal;
+      s.series = changeFormat(s.series, s.proposal);
+    }
+    startGame(s, now);
+    events.push({ type: 'new-game', gameNo: s.gameNo });
+  }
+  return { session: s, events };
 }
 
 /**
@@ -267,6 +295,9 @@ export function viewFor(s, seat, connected, now) {
     gameNo: s.gameNo,
     series: s.series,
     lastMatchWinner: s.lastMatchWinner,
+    ready: s.ready ?? [false, false],
+    proposal: s.proposal ?? null,
+    host: HOST,
     dice: s.dice,
     clock: { deadline: s.clock.deadline, on: clockOn(s.game) },
     autoPassAt: s.autoPassAt,
