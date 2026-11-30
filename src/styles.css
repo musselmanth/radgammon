@@ -235,7 +235,15 @@ body.playing #app {
   grid-area: board;
 }
 .chatpanel {
-  grid-area: chat;
+  min-height: 0;
+  display: grid;
+  /* the game log on top, the chat under it, the message box at the bottom */
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--glass);
+  border: 1px solid var(--line);
 }
 .topbar {
   display: flex;
@@ -739,11 +747,6 @@ body.playing #app {
   min-height: 38px;
   padding: 6px 12px;
 }
-.tabs .badge-count {
-  position: static;
-  display: inline-block;
-  margin-left: 6px;
-}
 .resignbtn .icon {
   fill: #fff; /* a white flag */
   stroke: #fff;
@@ -800,10 +803,39 @@ body.playing #app {
   font-size: 12px;
   color: var(--dim);
 }
+/* The game log: newest at the top in bold, sliding in; older lines fade out towards the bottom.
+   Scrollable, with no scrollbar showing. */
+.chatpanel .loglist {
+  margin: 0;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+}
+.chatpanel .chatlist {
+  margin: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--line); /* on the chat side: the log's fade would hide it */
+}
+.chatpanel .loglist::-webkit-scrollbar {
+  display: none;
+}
 .loglist li {
-  padding: 3px 0;
+  padding: 2px 0;
   font-size: 14px;
   color: var(--dim);
+}
+.loglist li:first-child {
+  font-weight: 700;
+  color: var(--ink);
+}
+.loglist li.new {
+  animation: log-in 0.35s ease-out;
+}
+@keyframes log-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
 }
 .chatform {
   display: flex;

@@ -184,6 +184,11 @@ chosen die and switch to the other; the chosen 3D die glows. Dragging still work
 Combined moves (one checker using both dice) prefer the way round that hits, never depending on the
 order the dice were rolled in; a hitting move's badge is pink.
 
+**Game log and names**: the game log is always visible above the chat (no tabs): newest line at the
+top in bold, sliding in; older lines fade out further down; scrollable with no scrollbar. Player
+names are required on the home page before creating or joining, saved per browser and editable;
+opening a game sends the current name, so a changed name shows on both boards.
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)
