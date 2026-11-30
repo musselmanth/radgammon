@@ -1,17 +1,48 @@
 /*
  * The Worker: routes /api/* requests; everything else is the static site (see wrangler.jsonc).
- *   GET /api/health              -> "ok"
- *   GET /api/session/:code/ws    -> WebSocket to that session's Durable Object
- * Phase 2 fills in the Session object (players, game, score, chat, timer).
+ *   GET  /api/health              -> "ok"
+ *   POST /api/session             { name, options } -> { code, seat, token }: create a session
+ *   GET  /api/session/:code/ws    -> WebSocket to that session's Durable Object
+ * The Session Durable Object (one per code) stores the session, talks to both players over
+ * hibernating WebSockets and uses alarms for the turn timer, auto-passes and expiry. The session
+ * rules themselves are pure functions in worker/sessionState.js; see shared/protocol.js for the
+ * messages.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { CODE_RE, randomCode } from '../shared/protocol.js';
+import * as S from './sessionState.js';
 
-const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/; // session codes: 6 characters, no 0/O/1/I lookalikes
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+/** A random secret that lets a browser reconnect to its seat. */
+const randomToken = () => crypto.randomUUID();
+
+/** Dice and timer randomness: crypto, not Math.random. */
+const cryptoRng = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') return new Response('ok');
+
+    if (url.pathname === '/api/session' && request.method === 'POST') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: 'Bad request' }, 400);
+      }
+      // A fresh code is almost always free; retry a few times on the rare clash.
+      for (let i = 0; i < 5; i++) {
+        const code = randomCode();
+        const r = await env.SESSIONS.getByName(code).create({ code, name: body.name, options: body.options });
+        if (r.error) return json({ error: r.error }, 400);
+        if (r.ok) return json({ code, seat: 0, token: r.token });
+      }
+      return json({ error: 'Could not create a session, try again' }, 503);
+    }
+
     const m = url.pathname.match(/^\/api\/session\/([^/]+)\/ws$/);
     if (m) {
       const code = m[1].toUpperCase();
@@ -25,20 +56,225 @@ export default {
   },
 };
 
-/** One session between two players. Stub for now: accepts sockets and echoes messages. */
+/**
+ * One session between two players. Each socket carries an attachment { seat } (null until the
+ * player is seated) that survives hibernation, so the object knows who is connected after waking.
+ */
 export class Session extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.session = null;
+    // Answered by the runtime without waking the object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    ctx.blockConcurrencyWhile(async () => {
+      this.session = (await ctx.storage.get('session')) ?? null;
+    });
+  }
+
+  /** RPC from the Worker: set up a new session. { ok, token } or { ok: false } if the code is taken. */
+  async create({ code, name, options }) {
+    if (this.session) return { ok: false };
+    const token = randomToken();
+    try {
+      this.session = S.createSession({ code, name, options, token, now: Date.now() });
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+    await this.save();
+    return { ok: true, token };
+  }
+
+  /** A WebSocket from a player. They identify themselves with a 'hello' message. */
   async fetch() {
     const pair = new WebSocketPair();
-    // Hibernation API: the object can sleep between messages without dropping the socket.
     this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ seat: null });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
-  async webSocketMessage(ws, message) {
-    ws.send(JSON.stringify({ type: 'echo', message: String(message) }));
+  async webSocketMessage(ws, raw) {
+    let msg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      msg = null;
+    }
+    if (!msg || typeof msg !== 'object') {
+      return send(ws, { type: 'error', code: 'bad-message', message: 'Bad message' });
+    }
+    if (!this.session) {
+      send(ws, { type: 'error', code: 'not-found', message: 'That session does not exist' });
+      return ws.close(4004, 'not found');
+    }
+    try {
+      await this.handle(ws, msg);
+    } catch (e) {
+      if (e instanceof S.SessionError || e instanceof S.RuleError) {
+        send(ws, { type: 'error', code: 'refused', message: e.message });
+      } else {
+        console.error(e);
+        send(ws, { type: 'error', code: 'server', message: 'Something went wrong' });
+      }
+    }
+  }
+
+  /** Handle one parsed message from a socket. */
+  async handle(ws, msg) {
+    const now = Date.now();
+    const seat = ws.deserializeAttachment()?.seat ?? null;
+
+    if (msg.type === 'hello') {
+      const found = S.seatForToken(this.session, msg.token);
+      if (found === null)
+        return send(ws, { type: 'seats', seats: S.seatsInfo(this.session, this.connected()) });
+      return this.seat(ws, found, msg.token);
+    }
+
+    if (msg.type === 'join') {
+      if (seat !== null) throw new S.SessionError('Already seated');
+      const token = randomToken();
+      const hadGame = !!this.session.game;
+      this.session = S.join(this.session, {
+        seat: msg.seat,
+        name: msg.name,
+        token,
+        connected: this.connected(),
+        now,
+      });
+      await this.save();
+      const started = !hadGame && this.session.game;
+      return this.seat(
+        ws,
+        msg.seat,
+        token,
+        started ? [{ type: 'new-game', gameNo: this.session.gameNo }] : undefined,
+      );
+    }
+
+    if (seat === null) throw new S.SessionError('Join first');
+
+    switch (msg.type) {
+      case 'action': {
+        const r = S.act(this.session, seat, msg.action, { now, rng: cryptoRng });
+        this.session = r.session;
+        await this.save();
+        return this.broadcast(r.events);
+      }
+      case 'next-game': {
+        const r = S.nextGame(this.session, { now });
+        this.session = r.session;
+        await this.save();
+        return this.broadcast(r.events);
+      }
+      case 'chat': {
+        const r = S.chat(this.session, seat, msg.text, { now });
+        this.session = r.session;
+        await this.save();
+        return this.sendSeated({ type: 'chat', message: r.message });
+      }
+      case 'react': {
+        this.session = S.react(this.session, seat, msg.emoji, { now });
+        return this.sendSeated({ type: 'reaction', seat, emoji: msg.emoji });
+      }
+      default:
+        throw new S.SessionError('Unknown message');
+    }
+  }
+
+  /** Attach a socket to a seat, welcome it, and tell everyone else (by default, that they're connected). */
+  async seat(ws, seat, token, events = [{ type: 'presence' }]) {
+    ws.serializeAttachment({ seat });
+    const connected = this.connected();
+    send(ws, {
+      type: 'welcome',
+      seat,
+      token,
+      state: S.viewFor(this.session, seat, connected, Date.now()),
+      chat: this.session.chat,
+    });
+    this.broadcast(events, { skip: ws });
   }
 
   async webSocketClose(ws, code) {
-    ws.close(code, 'closing');
+    const seat = ws.deserializeAttachment()?.seat ?? null;
+    try {
+      ws.close(code === 1005 ? 1000 : code, 'closing');
+    } catch {
+      // already closed
+    }
+    if (seat !== null && this.session) this.broadcast([{ type: 'presence' }], { skip: ws, closing: ws });
+  }
+
+  async webSocketError(ws) {
+    await this.webSocketClose(ws, 1011);
+  }
+
+  /** The timer ran out, a no-move roll is due to pass, or the session has expired. */
+  async alarm() {
+    if (!this.session) return;
+    const now = Date.now();
+    if (S.isExpired(this.session, now)) {
+      for (const ws of this.ctx.getWebSockets()) ws.close(4004, 'expired');
+      this.session = null;
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    const r = S.tick(this.session, { now, rng: cryptoRng });
+    if (r.session !== this.session) {
+      this.session = r.session;
+      await this.save();
+      this.broadcast(r.events);
+    } else {
+      await this.ctx.storage.setAlarm(S.nextAlarm(this.session));
+    }
+  }
+
+  /** Store the session and set the alarm for whatever's due next. */
+  async save() {
+    await this.ctx.storage.put('session', this.session);
+    await this.ctx.storage.setAlarm(S.nextAlarm(this.session));
+  }
+
+  /** Which seats have at least one open socket, leaving out `except` (a socket that's closing). */
+  connected(except = null) {
+    const c = [false, false];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except || ws.readyState !== 1 /* open */) continue;
+      const seat = ws.deserializeAttachment()?.seat;
+      if (seat === 0 || seat === 1) c[seat] = true;
+    }
+    return c;
+  }
+
+  /**
+   * Send the new state to every socket: seated players get their view plus the events; people still
+   * choosing a seat get the updated seat list. `skip` gets nothing; `closing` counts as disconnected.
+   */
+  broadcast(events, { skip = null, closing = null } = {}) {
+    const connected = this.connected(closing);
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === skip) continue;
+      const seat = ws.deserializeAttachment()?.seat ?? null;
+      if (seat === null) send(ws, { type: 'seats', seats: S.seatsInfo(this.session, connected) });
+      else send(ws, { type: 'state', state: S.viewFor(this.session, seat, connected, now), events });
+    }
+  }
+
+  /** Send a message to every seated socket. */
+  sendSeated(msg) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const seat = ws.deserializeAttachment()?.seat ?? null;
+      if (seat !== null) send(ws, msg);
+    }
+  }
+}
+
+/** Send JSON on a socket, ignoring sockets that have just closed. */
+function send(ws, msg) {
+  try {
+    ws.send(JSON.stringify(msg));
+  } catch {
+    // the socket closed; the player gets the full state when they reconnect
   }
 }

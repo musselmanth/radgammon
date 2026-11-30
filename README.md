@@ -12,7 +12,8 @@ and build phases.
 ```bash
 npm install        # once, after cloning
 npm run dev        # site + backend at http://localhost:5173 (reloads as you edit)
-npm test           # rules tests (Vitest)
+npm test           # rules and session tests (Vitest)
+npm run smoke      # two-client backend check against a running dev server (pass its URL)
 npm run build      # production build into dist/
 npm run deploy     # test, build and deploy to Cloudflare (needs `npx wrangler login` once)
 npm run format     # format with Prettier
@@ -20,15 +21,20 @@ npm run format     # format with Prettier
 
 ## Files
 
-| Path               | What's in it                                                                        |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `shared/rules.js`  | Board rules: position, legal moves, bearing off, results. Used by client and server |
-| `shared/game.js`   | One game as a state machine: opening roll, turns, cube, resign, timer auto-play     |
-| `shared/series.js` | Scoring across games: points tally or match play, Crawford rule                     |
-| `shared/*.test.js` | Tests for the above                                                                 |
-| `worker/index.js`  | The Worker (`/api/*` routes) and the `Session` Durable Object                       |
-| `src/`             | The front end                                                                       |
-| `wrangler.jsonc`   | Cloudflare config                                                                   |
+| Path                          | What's in it                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------- |
+| `shared/rules.js`             | Board rules: position, legal moves, bearing off, results. Used by client and server |
+| `shared/game.js`              | One game as a state machine: opening roll, turns, cube, resign, timer auto-play     |
+| `shared/series.js`            | Scoring across games: points tally or match play, Crawford rule                     |
+| `shared/protocol.js`          | WebSocket messages, session codes, options, limits; shared by client and server     |
+| `shared/*.test.js`            | Tests for the above                                                                 |
+| `worker/index.js`             | The Worker (`/api/*` routes) and the `Session` Durable Object (storage, sockets)    |
+| `worker/sessionState.js`      | Session rules as pure functions: seats, joining, timer, auto-pass, chat, dice stats |
+| `worker/sessionState.test.js` | Tests for the session rules and protocol helpers                                    |
+| `scripts/smoke.mjs`           | Backend smoke test with two WebSocket clients                                       |
+| `src/main.js`                 | Front end: home screen (create, join, saved sessions) and the session screen        |
+| `src/net.js`, `src/store.js`  | Reconnecting WebSocket; saved sessions and name in localStorage                     |
+| `wrangler.jsonc`              | Cloudflare config                                                                   |
 
 ## Coordinates
 

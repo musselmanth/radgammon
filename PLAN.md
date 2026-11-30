@@ -90,10 +90,30 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Deploys: Cloudflare Workers Builds connected to the GitHub repo (push to main = deploy).
 - Custom domain added at the end.
 
+**Session server details** (decided while building phase 2)
+
+- Create is `POST /api/session` (returns code + seat token); everything else goes over the session's
+  WebSocket (messages listed in `shared/protocol.js`). The first message is `hello` with the saved
+  token; without a valid one the server sends the seat list and the client sends `join`.
+- Share links look like `/s/CODE`. Opening a link asks for your name (prefilled with the last one);
+  the home screen's Join form joins straight away.
+- Claiming a disconnected seat from a new browser keeps that seat's name and invalidates the old
+  browser's token.
+- The game starts when the second player joins. Either player can press Next game / Rematch after a
+  game ends.
+- The turn timer restarts whenever the game starts waiting on something new (a new turn, a double, a
+  resignation offer); moving checkers doesn't reset it. On the opening roll it runs for both players.
+- Rolls with no legal moves pass on the server after 1.8 s.
+- Dice statistics count each player's turn rolls (not the opening roll): rolls, doubles, pip total,
+  and how often each face came up.
+- Chat: 300 characters, 5 messages per 10 s, the last 100 kept. Reactions: 3 per 3 s, not stored.
+- The game state sent to clients leaves out the legal-plays list; clients rebuild it with the shared
+  rules (`restoreGame`).
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)
-2. Worker + Session Durable Object + message protocol; create/join/reconnect; timer
+2. ✅ Worker + Session Durable Object + message protocol; create/join/reconnect; timer
 3. Board rendering and tap/drag input with undo/confirm
 4. Dice, doubling cube UI, end of game, scoring, rematch, series, dice stats
 5. Sounds, animations, win celebration, chat and reactions

@@ -1,0 +1,290 @@
+// Tests for the session logic (worker/sessionState.js) and the protocol helpers (shared/protocol.js).
+import { describe, it, expect } from 'vitest';
+import {
+  createSession,
+  join,
+  act,
+  nextGame,
+  tick,
+  nextAlarm,
+  isExpired,
+  chat,
+  react,
+  viewFor,
+  seatForToken,
+  seatsInfo,
+  clockOn,
+  SessionError,
+  AUTO_PASS_MS,
+  EXPIRE_MS,
+  CHAT_KEEP,
+} from './sessionState.js';
+import { RuleError } from '../shared/game.js';
+import {
+  parseCode,
+  randomCode,
+  cleanOptions,
+  cleanName,
+  stripGame,
+  restoreGame,
+  CODE_RE,
+} from '../shared/protocol.js';
+
+/** An rng that produces the given dice values in order. */
+const diceRng = (...values) => {
+  let i = 0;
+  return () => (values[i++ % values.length] - 1) / 6 + 0.01;
+};
+
+const NONE = [false, false];
+const T0 = 1_000_000;
+
+/** A session with both players seated, the given options, and the first game started. */
+function seated(options = {}) {
+  let s = createSession({ code: 'ABCDEF', name: 'Ann', options, token: 'tok-a', now: T0 });
+  s = join(s, { seat: 1, name: 'Bob', token: 'tok-b', connected: [true, false], now: T0 });
+  return s;
+}
+
+/** Play the opening roll: Ann (seat 0) rolls a, Bob rolls b. */
+function opened(s, a, b, now = T0) {
+  s = act(s, 0, { type: 'roll' }, { now, rng: diceRng(a) }).session;
+  return act(s, 1, { type: 'roll' }, { now, rng: diceRng(b) }).session;
+}
+
+describe('protocol helpers', () => {
+  it('random codes are valid and parse back', () => {
+    for (let i = 0; i < 50; i++) {
+      const c = randomCode();
+      expect(c).toMatch(CODE_RE);
+      expect(parseCode(c.toLowerCase())).toBe(c);
+    }
+  });
+
+  it('parses codes from links and messy input, rejects lookalikes', () => {
+    expect(parseCode('https://radgammon.example/s/abc234')).toBe('ABC234');
+    expect(parseCode(' abc-234 ')).toBe('ABC234');
+    expect(parseCode('ABC10O')).toBe(null);
+    expect(parseCode('ABC23')).toBe(null);
+  });
+
+  it('cleans names and options', () => {
+    expect(cleanName('  Dave   the  Rave ')).toBe('Dave the Rave');
+    expect(cleanName('   ')).toBe(null);
+    expect(cleanName('x'.repeat(50)).length).toBe(20);
+    expect(cleanOptions({})).toEqual({ mode: 'tally', matchLength: null, crawford: false, timer: 0 });
+    expect(cleanOptions({ mode: 'match', matchLength: 7, timer: 60 })).toEqual({
+      mode: 'match',
+      matchLength: 7,
+      crawford: true,
+      timer: 60,
+    });
+    expect(() => cleanOptions({ mode: 'match', matchLength: 4 })).toThrow();
+    expect(() => cleanOptions({ timer: 45 })).toThrow();
+  });
+
+  it('strips and restores the plays list', () => {
+    const s = opened(seated(), 6, 1);
+    const wire = JSON.parse(JSON.stringify(stripGame(s.game)));
+    expect(wire.plays).toBeUndefined();
+    expect(restoreGame(wire)).toEqual(s.game);
+  });
+});
+
+describe('seats', () => {
+  it('creator gets seat 0; the game starts when the second player joins', () => {
+    let s = createSession({ code: 'ABCDEF', name: 'Ann', options: {}, token: 'tok-a', now: T0 });
+    expect(s.game).toBe(null);
+    expect(seatsInfo(s, NONE)).toEqual([
+      { name: 'Ann', connected: false },
+      { name: null, connected: false },
+    ]);
+    expect(() => act(s, 0, { type: 'roll' }, { now: T0, rng: Math.random })).toThrow(SessionError);
+    s = join(s, { seat: 1, name: 'Bob', token: 'tok-b', connected: NONE, now: T0 });
+    expect(s.game.phase).toBe('opening');
+    expect(s.gameNo).toBe(1);
+    expect(seatForToken(s, 'tok-b')).toBe(1);
+    expect(seatForToken(s, 'nope')).toBe(null);
+  });
+
+  it('an empty seat needs a name', () => {
+    const s = createSession({ code: 'ABCDEF', name: 'Ann', options: {}, token: 'tok-a', now: T0 });
+    expect(() => join(s, { seat: 1, name: ' ', token: 't', connected: NONE, now: T0 })).toThrow(SessionError);
+  });
+
+  it('a seat nobody is connected to can be claimed from a new browser, keeping its name', () => {
+    const s = seated();
+    expect(() => join(s, { seat: 0, name: 'Eve', token: 'new', connected: [true, false], now: T0 })).toThrow(
+      /already playing/,
+    );
+    const s2 = join(s, { seat: 0, name: 'Eve', token: 'new', connected: [false, true], now: T0 });
+    expect(s2.seats[0]).toEqual({ name: 'Ann', token: 'new' });
+    expect(seatForToken(s2, 'tok-a')).toBe(null);
+    expect(s2.game).toEqual(s.game); // claiming doesn't restart the game
+  });
+
+  it('the view hides tokens and the plays list', () => {
+    const s = opened(seated(), 6, 1);
+    const v = viewFor(s, 1, [true, false], T0);
+    const text = JSON.stringify(v);
+    expect(text).not.toContain('tok-');
+    expect(v.game.plays).toBeUndefined();
+    expect(v.you).toBe(1);
+    expect(v.seats).toEqual([
+      { name: 'Ann', connected: true },
+      { name: 'Bob', connected: false },
+    ]);
+    expect(v.chat).toBeUndefined();
+  });
+});
+
+describe('game actions and scoring', () => {
+  it('rejects illegal actions with a RuleError', () => {
+    const s = opened(seated(), 6, 1);
+    expect(() => act(s, 1, { type: 'confirm' }, { now: T0, rng: Math.random })).toThrow(RuleError);
+  });
+
+  it('counts dice statistics', () => {
+    let s = opened(seated(), 6, 1);
+    s = act(s, 0, { type: 'move', from: 13, to: 7, die: 6 }, { now: T0, rng: Math.random }).session;
+    s = act(s, 0, { type: 'move', from: 8, to: 7, die: 1 }, { now: T0, rng: Math.random }).session;
+    s = act(s, 0, { type: 'confirm' }, { now: T0, rng: Math.random }).session;
+    s = act(s, 1, { type: 'roll' }, { now: T0, rng: diceRng(3, 3) }).session;
+    expect(s.dice[1]).toEqual({ rolls: 1, doubles: 1, total: 6, faces: [0, 0, 2, 0, 0, 0] });
+    expect(s.dice[0].rolls).toBe(0); // the opening roll isn't counted as a roll
+  });
+
+  it('a finished game is added to the series once, then next-game starts a new one', () => {
+    const opts = { now: T0, rng: Math.random };
+    let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
+    expect(() => nextGame(s, opts)).toThrow(SessionError);
+    s = act(s, 0, { type: 'resign', level: 2 }, opts).session;
+    const r = act(s, 1, { type: 'accept-resign' }, opts);
+    s = r.session;
+    expect(s.game.phase).toBe('over');
+    expect(s.series.points).toEqual([0, 2]);
+    expect(s.series.history).toHaveLength(1);
+    expect(s.series.nextIsCrawford).toBe(true);
+    expect(s.clock.deadline).toBe(null);
+    const n = nextGame(s, opts);
+    expect(n.events).toEqual([{ type: 'new-game', gameNo: 2 }]);
+    expect(n.session.game.phase).toBe('opening');
+    expect(n.session.game.crawford).toBe(true); // Bob is at match point: Crawford game
+    expect(n.session.series.history).toHaveLength(1);
+  });
+
+  it('reports the match winner', () => {
+    const opts = { now: T0, rng: Math.random };
+    let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
+    s = act(s, 1, { type: 'resign', level: 3 }, opts).session;
+    const r = act(s, 0, { type: 'accept-resign' }, opts);
+    expect(r.events).toContainEqual({ type: 'match-won', player: 0 });
+    expect(r.session.lastMatchWinner).toBe(0);
+    expect(r.session.series.matchesWon).toEqual([1, 0]);
+    expect(nextGame(r.session, opts).session.lastMatchWinner).toBe(null);
+  });
+});
+
+describe('turn timer', () => {
+  it('no timer: no deadline', () => {
+    const s = opened(seated(), 6, 1);
+    expect(s.clock.deadline).toBe(null);
+    expect(nextAlarm(s)).toBe(T0 + EXPIRE_MS);
+  });
+
+  it('runs out on the opening roll: rolls for whoever has not', () => {
+    let s = seated({ timer: 30 });
+    expect(s.clock.deadline).toBe(T0 + 30_000);
+    expect(clockOn(s.game)).toBe(null);
+    s = act(s, 0, { type: 'roll' }, { now: T0 + 5000, rng: diceRng(6) }).session;
+    expect(s.clock.deadline).toBe(T0 + 5000 + 30_000); // waiting on something new: fresh clock
+    expect(tick(s, { now: T0 + 30_000, rng: diceRng(2) }).session).toBe(s); // not due yet
+    const r = tick(s, { now: T0 + 35_000, rng: diceRng(2) });
+    expect(r.events[0]).toEqual({ type: 'timeout', players: [0, 1] });
+    expect(r.session.game.phase).toBe('moving');
+    expect(r.session.game.turn).toBe(0);
+  });
+
+  it('runs out mid-turn: finishes the move, confirms, and the next player gets a fresh clock', () => {
+    let s = opened(seated({ timer: 60 }), 6, 1, T0);
+    expect(clockOn(s.game)).toBe(0);
+    s = act(s, 0, { type: 'move', from: 13, to: 7, die: 6 }, { now: T0 + 10_000, rng: Math.random }).session;
+    expect(s.clock.deadline).toBe(T0 + 60_000); // moving doesn't reset the clock
+    expect(nextAlarm(s)).toBe(T0 + 60_000);
+    const r = tick(s, { now: T0 + 60_000, rng: Math.random });
+    expect(r.events).toContainEqual({ type: 'turn', player: 1 });
+    expect(r.session.game.phase).toBe('start');
+    expect(r.session.game.turn).toBe(1);
+    expect(r.session.clock.deadline).toBe(T0 + 120_000);
+    expect(r.session.game.pos[0][7]).toBeGreaterThanOrEqual(1); // kept the move already made
+  });
+
+  it('a pending double times out as taken, on the receiver clock', () => {
+    let s = opened(seated({ timer: 30 }), 6, 1);
+    const o = { now: T0, rng: Math.random };
+    s = act(s, 0, { type: 'move', from: 13, to: 7, die: 6 }, o).session;
+    s = act(s, 0, { type: 'move', from: 8, to: 7, die: 1 }, o).session;
+    s = act(s, 0, { type: 'confirm' }, o).session;
+    s = act(s, 1, { type: 'double' }, { now: T0 + 1000, rng: Math.random }).session;
+    expect(clockOn(s.game)).toBe(0);
+    const r = tick(s, { now: T0 + 31_000, rng: Math.random });
+    expect(r.session.game.cube).toEqual({ value: 2, owner: 0 });
+    expect(r.session.game.phase).toBe('start');
+    expect(r.session.game.turn).toBe(1);
+  });
+});
+
+describe('rolls with no legal moves', () => {
+  it('pass automatically after a short pause', () => {
+    let s = opened(seated(), 6, 1);
+    // Ann on the bar against Bob's closed home board: no roll can enter.
+    const pos = [new Array(26).fill(0), new Array(26).fill(0)];
+    pos[0][25] = 1;
+    pos[0][6] = 14;
+    for (let i = 1; i <= 6; i++) pos[1][i] = 2;
+    pos[1][13] = 3;
+    s = { ...s, game: { ...s.game, phase: 'start', turn: 0, dice: null, plays: null, played: [], pos } };
+    s = act(s, 0, { type: 'roll' }, { now: T0, rng: diceRng(5, 2) }).session;
+    expect(s.autoPassAt).toBe(T0 + AUTO_PASS_MS);
+    expect(nextAlarm(s)).toBe(T0 + AUTO_PASS_MS);
+    const r = tick(s, { now: T0 + AUTO_PASS_MS, rng: Math.random });
+    expect(r.events[0]).toEqual({ type: 'pass', player: 0 });
+    expect(r.session.game.turn).toBe(1);
+    expect(r.session.game.phase).toBe('start');
+    expect(r.session.autoPassAt).toBe(null);
+  });
+});
+
+describe('chat and reactions', () => {
+  it('stores messages, caps the history, rate-limits', () => {
+    let s = seated();
+    const m = chat(s, 0, '  gg  ', { now: T0 });
+    expect(m.message).toEqual({ id: 1, seat: 0, text: 'gg', at: T0 });
+    expect(() => chat(s, 0, '   ', { now: T0 })).toThrow(SessionError);
+    s = m.session;
+    for (let i = 0; i < 4; i++) s = chat(s, 0, 'hi', { now: T0 }).session;
+    expect(() => chat(s, 0, 'hi', { now: T0 })).toThrow(/Slow down/);
+    s = chat(s, 1, 'hi', { now: T0 }).session; // the other player has their own limit
+    for (let i = 0; i < CHAT_KEEP + 10; i++) s = chat(s, 1, `m${i}`, { now: T0 + 10_000 * (i + 1) }).session;
+    expect(s.chat).toHaveLength(CHAT_KEEP);
+    expect(s.chat.at(-1).text).toBe(`m${CHAT_KEEP + 9}`);
+  });
+
+  it('only known reactions, rate-limited', () => {
+    let s = seated();
+    expect(() => react(s, 0, '💩', { now: T0 })).toThrow(SessionError);
+    for (let i = 0; i < 3; i++) s = react(s, 0, '🔥', { now: T0 });
+    expect(() => react(s, 0, '🔥', { now: T0 })).toThrow(/Slow down/);
+    expect(() => react(s, 0, '🔥', { now: T0 + 3000 })).not.toThrow();
+  });
+});
+
+describe('expiry', () => {
+  it('expires ~90 days after the last activity', () => {
+    let s = seated();
+    expect(isExpired(s, T0 + EXPIRE_MS - 1)).toBe(false);
+    s = chat(s, 0, 'still here', { now: T0 + 1000 }).session;
+    expect(isExpired(s, T0 + EXPIRE_MS)).toBe(false);
+    expect(isExpired(s, T0 + 1000 + EXPIRE_MS)).toBe(true);
+  });
+});

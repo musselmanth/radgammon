@@ -1,0 +1,98 @@
+/*
+ * The client/server message protocol: session codes, game options, limits, and the helpers both
+ * sides use to shape what goes over the WebSocket. Pure functions, no I/O.
+ *
+ * Client -> server (JSON):
+ *   { type: 'hello', token }              reconnect with a saved token (null when you have none)
+ *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to)
+ *   { type: 'action', action }            a game action (see shared/game.js apply())
+ *   { type: 'next-game' }                 start the next game once this one is over (rematch)
+ *   { type: 'chat', text }                a chat message
+ *   { type: 'react', emoji }              one of REACTIONS
+ *   'ping'                                answered with 'pong' (keeps the connection alive)
+ *
+ * Server -> client (JSON):
+ *   { type: 'seats', seats }              you're not seated yet: who's in each seat, who's connected
+ *   { type: 'welcome', seat, token, state, chat }   you're seated; save the token for reconnecting
+ *   { type: 'state', state, events }      the session changed; events drive sounds and animations
+ *   { type: 'chat', message }             a new chat message
+ *   { type: 'reaction', seat, emoji }
+ *   { type: 'error', code, message }      code 'not-found' means the session doesn't exist
+ *
+ * `state` is the session as one player sees it (see worker/sessionState.js viewFor). Its game has no
+ * `plays` list (that can be large); clients rebuild it with restoreGame().
+ */
+import { legalPlays } from './rules.js';
+import { MATCH_LENGTHS } from './series.js';
+
+/** Characters used in session codes: no 0/O/1/I lookalikes. */
+export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 6;
+export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
+
+export const TIMER_OPTIONS = [0, 30, 60, 120]; // seconds per turn; 0 = no timer
+export const NAME_MAX = 20;
+export const CHAT_MAX = 300;
+export const REACTIONS = ['😎', '😤', '😔', '😍', '😱', '🙏', '🍀', '😂', '👏', '🐌', '🔥', '🤦'];
+
+/** A random session code, using crypto randomness (32 characters, so a byte maps evenly). */
+export function randomCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  return Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+}
+
+/**
+ * The session code in what someone typed or pasted: a bare code (any case, with stray spaces or
+ * dashes) or a share link ending in /s/CODE. Returns null when there isn't a valid code.
+ */
+export function parseCode(input) {
+  const text = String(input ?? '').trim();
+  const link = text.match(/\/s\/([A-Za-z0-9]{6})\b/);
+  const code = (link ? link[1] : text.replace(/[\s-]/g, '')).toUpperCase();
+  return CODE_RE.test(code) ? code : null;
+}
+
+/** A player's name, trimmed and capped; null when nothing usable is left. */
+export function cleanName(name) {
+  const s = String(name ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX);
+  return s || null;
+}
+
+/** Chat text, trimmed and capped; null when empty. */
+export function cleanChat(text) {
+  const s = String(text ?? '')
+    .trim()
+    .slice(0, CHAT_MAX);
+  return s || null;
+}
+
+/**
+ * Checked game options from the create form: { mode: 'tally' | 'match', matchLength, crawford, timer }.
+ * Throws on anything invalid.
+ */
+export function cleanOptions(o = {}) {
+  const mode = o.mode ?? 'tally';
+  if (mode !== 'tally' && mode !== 'match') throw new Error('Bad scoring mode');
+  const matchLength = mode === 'match' ? Number(o.matchLength ?? 5) : null;
+  if (mode === 'match' && !MATCH_LENGTHS.includes(matchLength)) throw new Error('Bad match length');
+  const timer = Number(o.timer ?? 0);
+  if (!TIMER_OPTIONS.includes(timer)) throw new Error('Bad timer');
+  return { mode, matchLength, crawford: mode === 'match' && o.crawford !== false, timer };
+}
+
+/** A game as sent over the wire: everything except the `plays` list. */
+export function stripGame(g) {
+  if (!g) return g;
+  const { plays, ...rest } = g;
+  return rest;
+}
+
+/** A game received over the wire, with its `plays` list rebuilt so the shared rules can use it. */
+export function restoreGame(g) {
+  if (!g) return g;
+  const plays = g.phase === 'moving' ? legalPlays(g.turnStart, g.turn, g.dice) : null;
+  return { ...g, plays };
+}
