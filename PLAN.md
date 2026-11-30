@@ -192,11 +192,20 @@ opening a game sends the current name, so a changed name shows on both boards.
 **App and search** (phase 6): installable (manifest, a service worker caching the app shell,
 sounds and fonts; the API is never cached). The home page ends with an Install as an app section, with an Install now
 link that opens the browser's install dialog where it has one (Android, Windows/desktop Chrome and Edge) and steps
-for iPhone/iPad, Mac Safari and other Android browsers; The game menu has Install app and a Full screen switch (where supported and
-not installed). The screen stays awake during a game. Icons (two dice in front of a synthwave sunset; app, maskable, Apple, favicons) and
+for iPhone/iPad, Mac Safari and other Android browsers; The game menu has Install app. The screen stays awake during a game. Icons (two dice in front of a synthwave sunset; app, maskable, Apple, favicons) and
 the 1200x630 share image are drawn in scripts/art/ and rendered by scripts/icons.mjs. SEO: title,
 description, canonical, Open Graph and Twitter cards, JSON-LD, robots.txt (sessions disallowed)
 and sitemap.xml; session pages are marked noindex.
+
+**Settings, sync and full screen**: a Settings sheet (the ⚙ button on the home page, Settings… in
+the game's ⋯ menu) holds the play switches (auto-confirm, single-tap, sound) and Sync across
+devices, like Parcels: Start syncing gives an 8-character code; entering it on another device
+syncs that one too. It syncs the name, saved games (with their seat keys, so a synced device can
+carry on as you) and the play settings; the newer of each wins (shared/sync.js), stored per code
+in a SyncStore Durable Object, forgotten after a year unused. Syncs on opening, on coming back to
+the page, when Settings opens and shortly after a change. Full screen is an icon button at the top
+right (home and game) that switches between its two states, hidden where it doesn't apply (no
+browser support, e.g. iPhone; or the installed app on a phone or tablet).
 
 ## Build phases
 

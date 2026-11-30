@@ -1524,3 +1524,69 @@ body.gl3d .dcube.can {
   width: 18px;
   height: 18px;
 }
+
+/* ---- Settings (settings.js) and the home page's corner buttons ---- */
+.corner {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+}
+.corner .iconbtn {
+  background: var(--glass);
+  border: 1px solid var(--line);
+}
+.settings h3:first-child {
+  margin-top: 4px;
+}
+.settings-list {
+  display: flex;
+  flex-direction: column;
+}
+.settings .setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  min-height: 0;
+  padding: 10px 2px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.settings .setting > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.settings .setting small {
+  color: var(--dim);
+  font-size: 13px;
+}
+.sync-code {
+  margin: 6px 0;
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: 0.16em;
+  color: var(--yellow);
+}
+.sync-enter {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.sync-enter input {
+  min-width: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.sync-status.bad {
+  color: var(--pink);
+}
+.fullscreen-btn {
+  color: var(--ink);
+}

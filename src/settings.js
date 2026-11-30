@@ -1,0 +1,167 @@
+// The Settings sheet, from the home page's gear button and the game's ⋯ menu: the play settings
+// (animated on/off switches) and syncing across your devices with a code (sync.js).
+// Changing a setting announces 'radgammon:settings', so an open game picks it up.
+import { h, sheet } from './dom.js';
+import { pref, setPref } from './store.js';
+import { soundOn, setSound } from './sound.js';
+import { syncState, syncNow, startSync, joinSync, stopSync, onSyncChange } from './sync.js';
+import { prettySyncCode, parseSyncCode } from '../shared/sync.js';
+
+/** An on/off setting with an animated switch: `get()` reads it, `set(v)` changes it. */
+function toggle(label, about, get, set) {
+  const item = h(
+    'button',
+    { type: 'button', class: 'setting', role: 'switch', 'aria-checked': String(get()) },
+    h('span', {}, h('b', {}, label), about ? h('small', {}, about) : null),
+    h('span', { class: 'switch', 'aria-hidden': 'true' }, h('span', { class: 'knob' })),
+  );
+  item.addEventListener('click', () => {
+    set(!get());
+    item.setAttribute('aria-checked', String(get()));
+    window.dispatchEvent(new CustomEvent('radgammon:settings'));
+  });
+  return item;
+}
+
+/** When something happened, in words. */
+function ago(t) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(t).toLocaleDateString();
+}
+
+/** Open the Settings sheet. */
+export function openSettings() {
+  const play = h(
+    'div',
+    { class: 'settings-list' },
+    toggle(
+      'Auto-confirm moves',
+      'End your turn as soon as all the dice are played',
+      () => pref('autoConfirm', false),
+      (v) => setPref('autoConfirm', v),
+    ),
+    toggle(
+      'Single-tap moves',
+      'Tap a checker to move it by the chosen die',
+      () => pref('singleTap', false),
+      (v) => setPref('singleTap', v),
+    ),
+    toggle('Sound', null, soundOn, setSound),
+  );
+
+  const syncBox = h('div', { class: 'sync' });
+  const status = h('p', { class: 'note sync-status', role: 'status' });
+  const say = (text, cls = '') => {
+    status.textContent = text;
+    status.className = `note sync-status ${cls}`;
+  };
+  /** Run a sync action, showing progress and any error. */
+  const run = async (label, fn) => {
+    say(label);
+    try {
+      await fn();
+      say('');
+    } catch (e) {
+      say(e.message, 'bad');
+    }
+  };
+
+  /** The sync section for whether this device is syncing. */
+  function draw() {
+    const s = syncState();
+    if (s) {
+      syncBox.replaceChildren(
+        h(
+          'p',
+          { class: 'note' },
+          'Your name, games and settings are synced across your devices. Enter this code on another device to add it.',
+        ),
+        h('p', { class: 'sync-code' }, prettySyncCode(s.code)),
+        h('p', { class: 'note' }, s.at ? `Last synced ${ago(s.at)}.` : 'Not synced yet.'),
+        h(
+          'div',
+          { class: 'obtns' },
+          h(
+            'button',
+            { type: 'button', class: 'primary', onclick: () => run('Syncing…', () => syncNow(true)) },
+            'Sync now',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              onclick: () =>
+                confirm('Stop syncing this device? Your other devices keep syncing.') && stopSync(),
+            },
+            'Stop syncing here',
+          ),
+        ),
+        status,
+      );
+      return;
+    }
+    const input = h('input', {
+      placeholder: 'K7Q4 MX2P',
+      maxlength: 12,
+      autocapitalize: 'characters',
+      autocomplete: 'off',
+      'aria-label': 'Sync code',
+    });
+    const enter = h(
+      'form',
+      {
+        class: 'sync-enter',
+        hidden: true,
+        onsubmit: (e) => {
+          e.preventDefault();
+          const code = parseSyncCode(input.value);
+          if (!code) return say('A sync code is 8 letters and digits.', 'bad');
+          run('Syncing…', () => joinSync(code));
+        },
+      },
+      input,
+      h('button', { class: 'primary' }, 'Sync'),
+    );
+    syncBox.replaceChildren(
+      h(
+        'p',
+        { class: 'note' },
+        'Your name, games and settings are saved in this browser. Sync them to have them on all your devices, with a code instead of an account.',
+      ),
+      h(
+        'div',
+        { class: 'obtns' },
+        h(
+          'button',
+          { type: 'button', class: 'primary', onclick: () => run('Starting…', startSync) },
+          'Start syncing',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              enter.hidden = false;
+              input.focus();
+            },
+          },
+          'I have a sync code',
+        ),
+      ),
+      enter,
+      status,
+    );
+  }
+
+  const stop = onSyncChange(draw);
+  draw();
+  syncNow(); // freshen up while it's open
+  sheet(
+    'Settings',
+    h('div', { class: 'settings' }, h('h3', {}, 'Play'), play, h('h3', {}, 'Sync across devices'), syncBox),
+    { onClose: stop },
+  );
+}

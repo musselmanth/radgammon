@@ -26,6 +26,12 @@ const buffers = {}; // name -> [{ buffer, offset }]
 const lastPick = {};
 let enabled = pref('sound', true);
 
+// A synced change from another device (sync.js) may have switched sound on or off.
+window.addEventListener('radgammon:synced', () => {
+  enabled = pref('sound', true);
+  if (master) master.gain.setTargetAtTime(enabled ? VOLUME : 0, ctx.currentTime, 0.02);
+});
+
 /** Whether sound is on. */
 export const soundOn = () => enabled;
 

@@ -3,13 +3,16 @@
  *   GET  /api/health              -> "ok"
  *   POST /api/session             { name, options } -> { code, seat, token }: create a session
  *   GET  /api/session/:code/ws    -> WebSocket to that session's Durable Object
+ *   POST /api/sync/start          { data } -> { code, data }: start syncing a player's devices
+ *   POST /api/sync                { code, data } -> { data }: merge in a device's, get everything
  * The Session Durable Object (one per code) stores the session, talks to both players over
  * hibernating WebSockets and uses alarms for the turn timer, auto-passes and expiry. The session
  * rules themselves are pure functions in worker/sessionState.js; see shared/protocol.js for the
  * messages.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { CODE_RE, randomCode } from '../shared/protocol.js';
+import { CODE_RE, randomCode, CODE_CHARS } from '../shared/protocol.js';
+import { mergeSync, emptySync, parseSyncCode, SYNC_CODE_LENGTH } from '../shared/sync.js';
 import * as S from './sessionState.js';
 
 const json = (data, status = 200) =>
@@ -41,6 +44,29 @@ export default {
         if (r.ok) return json({ code, seat: 0, token: r.token });
       }
       return json({ error: 'Could not create a session, try again' }, 503);
+    }
+
+    if (request.method === 'POST' && (url.pathname === '/api/sync/start' || url.pathname === '/api/sync')) {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: 'Bad request' }, 400);
+      }
+      if (url.pathname === '/api/sync/start') {
+        // A fresh code is almost always free; retry on the rare clash.
+        for (let i = 0; i < 5; i++) {
+          const code = randomSyncCode();
+          const r = await env.SYNCS.getByName(code).start(body.data);
+          if (r.ok) return json({ code, data: r.data });
+        }
+        return json({ error: 'Could not start syncing, try again' }, 503);
+      }
+      const code = parseSyncCode(body.code);
+      if (!code) return json({ error: 'A sync code is 8 letters and digits.' }, 400);
+      const r = await env.SYNCS.getByName(code).merge(body.data);
+      if (r.missing) return json({ error: 'That sync code wasn’t found. Check it and try again.' }, 404);
+      return json({ data: r.data });
     }
 
     const m = url.pathname.match(/^\/api\/session\/([^/]+)\/ws$/);
@@ -280,6 +306,43 @@ export class Session extends DurableObject {
       const seat = ws.deserializeAttachment()?.seat ?? null;
       if (seat !== null) send(ws, msg);
     }
+  }
+}
+
+/** A random sync code: 8 characters with no 0/O/1/I lookalikes. */
+function randomSyncCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(SYNC_CODE_LENGTH));
+  return Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+}
+
+/**
+ * One sync code's data: a player's name, saved games and settings (shared/sync.js), merged from
+ * each of their devices. Kept a year after it was last used.
+ */
+export class SyncStore extends DurableObject {
+  /** Start a new code with a device's data. { ok, data }, or { ok: false } if the code is taken. */
+  async start(data) {
+    if (await this.ctx.storage.get('data')) return { ok: false };
+    return { ok: true, data: await this.save(mergeSync(emptySync(), data)) };
+  }
+
+  /** Merge a device's data in and return everything. { data }, or { missing: true }. */
+  async merge(data) {
+    const cur = await this.ctx.storage.get('data');
+    if (!cur) return { missing: true };
+    return { data: await this.save(mergeSync(cur, data)) };
+  }
+
+  /** Store the data and push back its expiry. */
+  async save(data) {
+    await this.ctx.storage.put('data', data);
+    await this.ctx.storage.setAlarm(Date.now() + 365 * 24 * 3600 * 1000);
+    return data;
+  }
+
+  /** Unused for a year: forget it. */
+  async alarm() {
+    await this.ctx.storage.deleteAll();
   }
 }
 

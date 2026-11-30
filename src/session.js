@@ -9,7 +9,9 @@ import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
 import * as sound from './sound.js';
-import { keepAwake, canFullscreen, isFullscreen, toggleFullscreen, installWay } from './pwa.js';
+import { keepAwake, installWay } from './pwa.js';
+import { fullscreenButton } from './fullscreen.js';
+import { openSettings } from './settings.js';
 import { installSheet } from './install.js';
 import { cleanName, restoreGame, REACTIONS, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS } from '../shared/series.js';
@@ -26,8 +28,6 @@ export function sessionScreen(app, code, go) {
   let seq = 0;
   let tickTimer = null;
   let clockSkew = 0; // server time minus our time
-  let autoConfirm = pref('autoConfirm', false);
-  let singleTap = pref('singleTap', false); // tap a checker to move it by the chosen die
   let turnMoves = [[], []]; // moves made this turn per player, for the game log
   let resignSheet = null;
   let lastTick = null; // the last timer second that ticked
@@ -66,7 +66,12 @@ export function sessionScreen(app, code, go) {
   const board = createBoard({
     onMoves: (moves) => {
       for (const m of moves) act({ type: 'move', from: m.from, to: m.to, die: m.die }, true);
-      if (autoConfirm && game.phase === 'moving' && canConfirm(game) && !legalNext(game).length) {
+      if (
+        pref('autoConfirm', false) &&
+        game.phase === 'moving' &&
+        canConfirm(game) &&
+        !legalNext(game).length
+      ) {
         act({ type: 'confirm' }, true);
       }
     },
@@ -103,6 +108,7 @@ export function sessionScreen(app, code, go) {
         resignBtn,
         scoreBtn,
         menuBtn,
+        fullscreenButton(),
       ),
       players,
       status,
@@ -328,7 +334,7 @@ export function sessionScreen(app, code, go) {
       canDouble: !!game && canDouble(g, me),
       canUndo: g.played.length > 0,
       canConfirm: !!game && canConfirm(g),
-      singleTap,
+      singleTap: pref('singleTap', false), // tap a checker to move it by the chosen die
       rolled,
       overlay: overlay(),
     });
@@ -624,39 +630,11 @@ export function sessionScreen(app, code, go) {
     );
   }
 
-  /** The ⋯ menu: invite link, auto-confirm, sound and dice sound. */
+  /** The ⋯ menu: invite link, settings, install, home. */
   function menuItems() {
-    /** A setting with an animated on/off switch: `get()` reads it, `flip()` toggles it. */
-    const toggle = (label, get, flip) => {
-      const item = h(
-        'button',
-        { class: 'keep setting', role: 'menuitemcheckbox', 'aria-checked': String(get()) },
-        h('span', {}, label),
-        h('span', { class: 'switch', 'aria-hidden': 'true' }, h('span', { class: 'knob' })),
-      );
-      item.addEventListener('click', () => {
-        flip();
-        item.setAttribute('aria-checked', String(get()));
-      });
-      return item;
-    };
     return [
       h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
-      toggle(
-        'Auto-confirm moves',
-        () => autoConfirm,
-        () => setPref('autoConfirm', (autoConfirm = !autoConfirm)),
-      ),
-      toggle(
-        'Single-tap moves',
-        () => singleTap,
-        () => {
-          setPref('singleTap', (singleTap = !singleTap));
-          if (state) show();
-        },
-      ),
-      toggle('Sound', sound.soundOn, () => sound.setSound(!sound.soundOn())),
-      canFullscreen() ? toggle('Full screen', isFullscreen, () => toggleFullscreen()) : null,
+      h('button', { role: 'menuitem', onclick: () => openSettings() }, 'Settings…'),
       installWay() ? h('button', { role: 'menuitem', onclick: () => installSheet() }, 'Install app') : null,
       h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
     ];
@@ -806,8 +784,15 @@ export function sessionScreen(app, code, go) {
     }
   }
 
+  // Settings changed (here, or synced from another device): redraw with them.
+  const resettle = () => state && show();
+  window.addEventListener('radgammon:settings', resettle);
+  window.addEventListener('radgammon:synced', resettle);
+
   return {
     close() {
+      window.removeEventListener('radgammon:settings', resettle);
+      window.removeEventListener('radgammon:synced', resettle);
       clearInterval(tickTimer);
       conn.close();
       document.querySelector('.popover')?._close();

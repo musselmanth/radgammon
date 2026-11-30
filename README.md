@@ -27,6 +27,7 @@ npm run format     # format with Prettier
 | `shared/game.js`                    | One game as a state machine: opening roll, turns, cube, resign, timer auto-play     |
 | `shared/series.js`                  | Scoring across games: points tally or match play, Crawford rule                     |
 | `shared/protocol.js`                | WebSocket messages, session codes, options, limits; shared by client and server     |
+| `shared/sync.js`                    | Merging a player's synced name, games and settings (newest wins)                    |
 | `shared/*.test.js`                  | Tests for the above                                                                 |
 | `worker/index.js`                   | The Worker (`/api/*` routes) and the `Session` Durable Object (storage, sockets)    |
 | `worker/sessionState.js`            | Session rules as pure functions: seats, joining, timer, auto-pass, chat, dice stats |
@@ -45,6 +46,8 @@ npm run format     # format with Prettier
 | `src/dom.js`                        | DOM helpers: elements, icons, popovers, sheets                                      |
 | `src/sound.js`                      | Sound: samples and synthesized sounds through Web Audio; dice synced to physics     |
 | `src/pwa.js`, `src/install.js`      | Service worker, install prompt per platform, full screen, wake lock                 |
+| `src/settings.js`, `src/sync.js`    | Settings sheet; syncing name, games and settings across devices with a code         |
+| `src/fullscreen.js`                 | The full screen button (hidden where it doesn't apply)                              |
 | `src/net.js`, `src/store.js`        | Reconnecting WebSocket; saved sessions, name and settings in localStorage           |
 | `wrangler.jsonc`                    | Cloudflare config                                                                   |
 

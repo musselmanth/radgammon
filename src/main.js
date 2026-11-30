@@ -6,6 +6,10 @@ import { savedSessions, saveSession, savedName, saveName } from './store.js';
 import { h } from './dom.js';
 import { registerServiceWorker } from './pwa.js';
 import { installCard } from './install.js';
+import { fullscreenButton } from './fullscreen.js';
+import { openSettings } from './settings.js';
+import { icon } from './dom.js';
+import './sync.js'; // keeps name, games and settings synced across devices (when set up)
 import { sessionScreen } from './session.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS } from '../shared/series.js';
@@ -208,6 +212,17 @@ function homeScreen() {
   const installSection = installCard();
   app.replaceChildren(
     ...[
+      // Top right: settings (play options, syncing) and full screen.
+      h(
+        'div',
+        { class: 'corner' },
+        h(
+          'button',
+          { class: 'iconbtn', 'aria-label': 'Settings', title: 'Settings', onclick: () => openSettings() },
+          icon('gear'),
+        ),
+        fullscreenButton(),
+      ),
       h('h1', {}, 'Radgammon'),
       h(
         'p',
@@ -254,4 +269,6 @@ function homeScreen() {
 }
 
 registerServiceWorker();
+// Synced from another device (name, games): redraw the home page with them.
+window.addEventListener('radgammon:synced', () => !current && homeScreen());
 route();

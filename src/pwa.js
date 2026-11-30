@@ -1,6 +1,6 @@
 // The app side of the site: the service worker (installable, quick to open), the install prompt
 // (the browser's own on Android, Windows and desktop Chrome/Edge; instructions on iPhone/iPad and
-// elsewhere), full screen, and keeping the screen awake during a game.
+// elsewhere), and keeping the screen awake during a game. (Full screen: fullscreen.js.)
 
 /** Register the service worker (production builds only: in development it would cache stale code). */
 export function registerServiceWorker() {
@@ -64,18 +64,6 @@ export async function promptInstall() {
   const choice = await e.userChoice.catch(() => null);
   changed();
   return choice?.outcome === 'accepted';
-}
-
-// ---- Full screen ----
-
-/** Whether a full screen button makes sense: supported, and not already the installed app. */
-export const canFullscreen = () => !!document.fullscreenEnabled && !isInstalled();
-export const isFullscreen = () => !!document.fullscreenElement;
-
-/** Enter or leave full screen. */
-export function toggleFullscreen() {
-  if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
-  return document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
 
 // ---- Keeping the screen awake during a game ----
