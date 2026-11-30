@@ -1,0 +1,37 @@
+# Radgammon
+
+Two-player online backgammon with an 80s new-wave look. No accounts: create a session, share the
+code, play. Runs in the browser and installs as an app on iOS and Android.
+
+Plain JavaScript (ES modules, no framework), built with [Vite](https://vite.dev), hosted on a
+Cloudflare Worker with one Durable Object per session. See [PLAN.md](PLAN.md) for the decisions
+and build phases.
+
+## Commands
+
+```bash
+npm install        # once, after cloning
+npm run dev        # site + backend at http://localhost:5173 (reloads as you edit)
+npm test           # rules tests (Vitest)
+npm run build      # production build into dist/
+npm run deploy     # test, build and deploy to Cloudflare (needs `npx wrangler login` once)
+npm run format     # format with Prettier
+```
+
+## Files
+
+| Path               | What's in it                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `shared/rules.js`  | Board rules: position, legal moves, bearing off, results. Used by client and server |
+| `shared/game.js`   | One game as a state machine: opening roll, turns, cube, resign, timer auto-play     |
+| `shared/series.js` | Scoring across games: points tally or match play, Crawford rule                     |
+| `shared/*.test.js` | Tests for the above                                                                 |
+| `worker/index.js`  | The Worker (`/api/*` routes) and the `Session` Durable Object                       |
+| `src/`             | The front end                                                                       |
+| `wrangler.jsonc`   | Cloudflare config                                                                   |
+
+## Coordinates
+
+Each player's checkers are stored from their own point of view: `pos[p][i]` is how many of
+player p's checkers are on their point i (1..24, moving down toward 1), with 25 = bar and
+0 = borne off. The opponent's checkers on my point i are `pos[other][25 - i]`.

@@ -1,0 +1,280 @@
+/*
+ * One game of backgammon as a state machine: the opening roll, turns, the doubling cube, resigning,
+ * and the automatic play used when a turn timer runs out. Pure functions on plain JSON objects, so
+ * the server can store a game and send it to both clients as-is.
+ *
+ * Phases:
+ *   'opening'  each player rolls one die; the higher roll moves first using both dice (ties re-roll)
+ *   'start'    the player on turn may double, then rolls
+ *   'doubled'  the other player must take or drop the offered double
+ *   'moving'   the player on turn moves checkers (with undo), then confirms
+ *   'over'     someone won; `result` says how
+ *
+ * apply() never changes the game it's given: it returns { game, events } for a legal action and
+ * throws a RuleError otherwise. Randomness comes in as `rng` (returns a number in [0, 1)), so the
+ * server can use crypto and tests can use fixed dice.
+ */
+import {
+  startPosition,
+  clonePos,
+  applyMove,
+  legalPlays,
+  nextMoves,
+  isCompletePlay,
+  playsAfter,
+  sameMove,
+  gameResult,
+  other,
+  CHECKERS,
+  OFF,
+} from './rules.js';
+
+export const MAX_CUBE = 64;
+
+export class RuleError extends Error {}
+
+const fail = (msg) => {
+  throw new RuleError(msg);
+};
+
+/** One die roll, 1..6. */
+export const rollDie = (rng) => 1 + Math.floor(rng() * 6);
+
+/** A new game. `crawford` true turns the doubling cube off for this game (the Crawford game). */
+export function newGame({ crawford = false } = {}) {
+  return {
+    phase: 'opening',
+    pos: startPosition(),
+    turn: null, // whose turn it is (0 or 1), null during the opening roll
+    opening: [null, null], // each player's opening die
+    dice: null, // the dice being played this turn, e.g. [6, 4]
+    turnStart: null, // the position when the turn's moves began, for undo
+    plays: null, // every legal full play for this roll (see rules.legalPlays)
+    played: [], // the moves made so far this turn
+    cube: { value: 1, owner: null }, // owner null = in the middle, either player may double
+    crawford,
+    resign: null, // a pending resignation offer: { from, level } (level 1, 2 or 3)
+    result: null, // when over: { winner, kind, multiplier, cube, points }
+  };
+}
+
+/** Whether player p may offer a double right now. */
+export function canDouble(g, p) {
+  return (
+    g.phase === 'start' &&
+    g.turn === p &&
+    !g.crawford &&
+    !g.resign &&
+    g.cube.value < MAX_CUBE &&
+    (g.cube.owner === null || g.cube.owner === p)
+  );
+}
+
+/** The legal next single moves for the player on turn (empty outside the moving phase). */
+export function legalNext(g) {
+  return g.phase === 'moving' ? nextMoves(g.plays, g.played) : [];
+}
+
+/** Whether the turn can be confirmed: the moves made are a complete legal play. */
+export function canConfirm(g) {
+  return g.phase === 'moving' && isCompletePlay(g.plays, g.played);
+}
+
+/** Start the moving phase for `p` with the given dice. */
+function beginMoving(g, p, dice) {
+  g.phase = 'moving';
+  g.turn = p;
+  g.dice = dice;
+  g.turnStart = clonePos(g.pos);
+  g.plays = legalPlays(g.pos, p, dice);
+  g.played = [];
+}
+
+/** End the game with `winner` winning `multiplier` times the cube. */
+function finish(g, winner, kind, multiplier) {
+  g.phase = 'over';
+  g.resign = null;
+  g.result = { winner, kind, multiplier, cube: g.cube.value, points: multiplier * g.cube.value };
+}
+
+/**
+ * Apply an action by player p. Actions:
+ *   { type: 'roll' }                    opening die, or the turn's dice
+ *   { type: 'double' } / 'take' / 'drop'
+ *   { type: 'move', from, to, die }     one checker move (player's own point numbers)
+ *   { type: 'undo' }                    take back the last move this turn
+ *   { type: 'confirm' }                 end the turn
+ *   { type: 'resign', level }           offer to resign a single (1), gammon (2) or backgammon (3)
+ *   { type: 'accept-resign' } / 'reject-resign'
+ * Returns { game, events }; events are short records for sounds and animations.
+ */
+export function apply(game, p, action, rng = Math.random) {
+  const g = structuredClone(game);
+  const events = [];
+  if (p !== 0 && p !== 1) fail('Not a player');
+  if (g.phase === 'over') fail('The game is over');
+
+  switch (action.type) {
+    case 'roll': {
+      if (g.phase === 'opening') {
+        if (g.opening[p] !== null) fail('Already rolled');
+        g.opening[p] = rollDie(rng);
+        events.push({ type: 'opening-roll', player: p, die: g.opening[p] });
+        const [a, b] = g.opening;
+        if (a !== null && b !== null) {
+          if (a === b) {
+            g.opening = [null, null];
+            events.push({ type: 'opening-tie' });
+          } else {
+            const first = a > b ? 0 : 1;
+            beginMoving(g, first, [g.opening[first], g.opening[other(first)]]);
+            events.push({ type: 'first-turn', player: first, dice: g.dice });
+          }
+        }
+        break;
+      }
+      if (g.phase !== 'start' || g.turn !== p) fail('Not your roll');
+      if (g.resign) fail('Answer the resignation first');
+      beginMoving(g, p, [rollDie(rng), rollDie(rng)]);
+      events.push({ type: 'roll', player: p, dice: g.dice });
+      break;
+    }
+
+    case 'double': {
+      if (!canDouble(g, p)) fail("You can't double now");
+      g.phase = 'doubled';
+      events.push({ type: 'double', player: p, value: g.cube.value * 2 });
+      break;
+    }
+
+    case 'take': {
+      if (g.phase !== 'doubled' || g.turn === p) fail('No double to take');
+      g.cube = { value: g.cube.value * 2, owner: p };
+      g.phase = 'start';
+      events.push({ type: 'take', player: p, value: g.cube.value });
+      break;
+    }
+
+    case 'drop': {
+      if (g.phase !== 'doubled' || g.turn === p) fail('No double to drop');
+      finish(g, g.turn, 'drop', 1);
+      events.push({ type: 'drop', player: p });
+      break;
+    }
+
+    case 'move': {
+      if (g.phase !== 'moving' || g.turn !== p) fail('Not your move');
+      const move = nextMoves(g.plays, g.played).find((m) => sameMove(m, action));
+      if (!move) fail('Illegal move');
+      applyMove(g.pos, p, move);
+      g.played.push(move);
+      events.push({ type: 'move', player: p, move });
+      const res = gameResult(g.pos, p);
+      if (res) {
+        finish(g, p, res.kind, res.multiplier);
+        events.push({ type: 'win', player: p, result: g.result });
+      }
+      break;
+    }
+
+    case 'undo': {
+      if (g.phase !== 'moving' || g.turn !== p) fail('Not your move');
+      if (!g.played.length) fail('Nothing to undo');
+      const undone = g.played.pop();
+      g.pos = clonePos(g.turnStart);
+      for (const m of g.played) applyMove(g.pos, p, m);
+      events.push({ type: 'undo', player: p, move: undone });
+      break;
+    }
+
+    case 'confirm': {
+      if (g.phase !== 'moving' || g.turn !== p) fail('Not your move');
+      if (!isCompletePlay(g.plays, g.played)) fail('Use all the dice you can first');
+      endTurn(g);
+      events.push({ type: 'turn', player: g.turn });
+      break;
+    }
+
+    case 'resign': {
+      const level = action.level;
+      if (![1, 2, 3].includes(level)) fail('Bad resignation');
+      if (g.phase === 'doubled') fail('Answer the double first');
+      g.resign = { from: p, level };
+      events.push({ type: 'resign-offer', player: p, level });
+      break;
+    }
+
+    case 'accept-resign': {
+      if (!g.resign || g.resign.from === p) fail('No resignation to accept');
+      const kinds = { 1: 'single', 2: 'gammon', 3: 'backgammon' };
+      const { level } = g.resign;
+      finish(g, p, 'resign', level);
+      g.result.resignedAs = kinds[level];
+      events.push({ type: 'resign-accepted', player: p, result: g.result });
+      break;
+    }
+
+    case 'reject-resign': {
+      if (!g.resign || g.resign.from === p) fail('No resignation to reject');
+      g.resign = null;
+      events.push({ type: 'resign-rejected', player: p });
+      break;
+    }
+
+    default:
+      fail('Unknown action');
+  }
+  return { game: g, events };
+}
+
+/** Pass the turn to the other player. */
+function endTurn(g) {
+  g.turn = other(g.turn);
+  g.phase = 'start';
+  g.dice = null;
+  g.turnStart = null;
+  g.plays = null;
+  g.played = [];
+}
+
+/**
+ * What happens when the turn timer runs out on player p: roll if they haven't, finish their moves
+ * with a random legal play (keeping the moves they already made), and confirm. A pending double
+ * counts as taken; a pending resignation offer to p counts as rejected. Returns { game, events }.
+ */
+export function timeout(game, p, rng = Math.random) {
+  let g = game;
+  const events = [];
+  const step = (action) => {
+    const r = apply(g, p, action, rng);
+    g = r.game;
+    events.push(...r.events);
+  };
+  if (g.phase === 'over') return { game: g, events };
+  if (g.resign && g.resign.from !== p) step({ type: 'reject-resign' });
+  if (g.resign) return { game: g, events }; // p is waiting on the opponent's answer, not on the clock
+  if (g.phase === 'opening') {
+    if (g.opening[p] === null) step({ type: 'roll' });
+    return { game: g, events };
+  }
+  if (g.phase === 'doubled') {
+    if (g.turn !== p) step({ type: 'take' });
+    return { game: g, events };
+  }
+  if (g.turn !== p) return { game: g, events };
+  if (g.phase === 'start') step({ type: 'roll' });
+  if (g.phase === 'moving') {
+    const options = playsAfter(g.plays, g.played);
+    const pick = options[Math.floor(rng() * options.length)];
+    for (const m of pick.slice(g.played.length)) {
+      step({ type: 'move', ...m });
+      if (g.phase === 'over') break;
+    }
+    if (g.phase === 'moving') step({ type: 'confirm' });
+  }
+  return { game: g, events };
+}
+
+/** Checkers borne off by player p. */
+export const borneOff = (g, p) => g.pos[p][OFF];
+export { CHECKERS };

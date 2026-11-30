@@ -1,0 +1,188 @@
+/*
+ * Backgammon board rules: the position, legal moves and game results. Pure functions, no I/O.
+ * Shared by the client (to show legal moves instantly) and the server (which checks every move).
+ *
+ * Coordinates: each player's checkers are counted from THEIR OWN point of view, in pos[player], an
+ * array of 26 counts. Index 1..24 is the point number as that player sees it (they move from 24
+ * down to 1, and their home board is 1..6). Index 25 is the bar, index 0 is borne off.
+ * The opponent's checkers on my point i are pos[opp][25 - i].
+ * For drawing, player 0's point i is board point i; player 1's point i is board point 25 - i.
+ */
+
+export const BAR = 25;
+export const OFF = 0;
+export const CHECKERS = 15;
+
+/** The other player. */
+export const other = (p) => 1 - p;
+
+/** Starting position for one player, from their own point of view. */
+function startSide() {
+  const side = new Array(26).fill(0);
+  side[24] = 2;
+  side[13] = 5;
+  side[8] = 3;
+  side[6] = 5;
+  return side;
+}
+
+/** The starting position for both players. */
+export function startPosition() {
+  return [startSide(), startSide()];
+}
+
+/** A copy of a position. */
+export const clonePos = (pos) => [pos[0].slice(), pos[1].slice()];
+
+/** Pip count: how far a player's checkers have to travel to bear off (the bar counts as 25). */
+export function pipCount(pos, p) {
+  let n = 0;
+  for (let i = 1; i <= 25; i++) n += i * pos[p][i];
+  return n;
+}
+
+/** Whether every checker the player still has on the board is in their home board (points 1..6). */
+export function allHome(pos, p) {
+  const me = pos[p];
+  for (let i = 7; i <= 25; i++) if (me[i]) return false;
+  return true;
+}
+
+/** Whether point `to` (1..24, mover's view) is open: fewer than two opposing checkers. */
+function isOpen(pos, p, to) {
+  return pos[other(p)][25 - to] < 2;
+}
+
+/**
+ * Every single move player p can make with one die value, from the given position.
+ * Each move is { from, to, die }, in p's own point numbers (from 25 = bar, to 0 = off).
+ */
+export function singleMoves(pos, p, die) {
+  const me = pos[p];
+  const moves = [];
+  if (me[BAR] > 0) {
+    const to = BAR - die;
+    if (isOpen(pos, p, to)) moves.push({ from: BAR, to, die });
+    return moves; // checkers on the bar must enter before anything else moves
+  }
+  const home = allHome(pos, p);
+  for (let from = 24; from >= 1; from--) {
+    if (!me[from]) continue;
+    const to = from - die;
+    if (to >= 1) {
+      if (isOpen(pos, p, to)) moves.push({ from, to, die });
+    } else if (home) {
+      if (to === 0) {
+        moves.push({ from, to: OFF, die });
+      } else {
+        // A die larger than needed may bear off only the checker on the highest occupied point.
+        let higher = false;
+        for (let i = from + 1; i <= 6; i++) if (me[i]) higher = true;
+        if (!higher) moves.push({ from, to: OFF, die });
+      }
+    }
+  }
+  return moves;
+}
+
+/**
+ * Apply one move to a position, in place. Returns true when it hit an opposing blot.
+ * Doesn't check legality; callers only apply moves from singleMoves / legalPlays.
+ */
+export function applyMove(pos, p, move) {
+  const me = pos[p];
+  const opp = pos[other(p)];
+  me[move.from]--;
+  me[move.to]++;
+  if (move.to >= 1 && move.to <= 24 && opp[25 - move.to] === 1) {
+    opp[25 - move.to] = 0;
+    opp[BAR]++;
+    return true;
+  }
+  return false;
+}
+
+/** The dice a roll gives to play: four of a kind for doubles, otherwise both. */
+export function diceToPlay(dice) {
+  return dice[0] === dice[1] ? [dice[0], dice[0], dice[0], dice[0]] : [dice[0], dice[1]];
+}
+
+/**
+ * Every legal full play for a roll: lists of moves, in every order they can be made. Follows the
+ * rules for using the dice: play as many dice as possible; if only one die of a non-double can be
+ * played, it must be the larger one when that one can be played. A roll with no legal moves gives
+ * [[]] (one empty play). Each move gets `hit: true` when it hits a blot.
+ */
+export function legalPlays(pos, p, dice) {
+  const plays = [];
+  const walk = (cur, remaining, seq) => {
+    let moved = false;
+    const tried = new Set();
+    for (let k = 0; k < remaining.length; k++) {
+      const die = remaining[k];
+      if (tried.has(die)) continue; // the same value twice (doubles) gives the same moves
+      tried.add(die);
+      const rest = remaining.slice(0, k).concat(remaining.slice(k + 1));
+      for (const m of singleMoves(cur, p, die)) {
+        moved = true;
+        const next = clonePos(cur);
+        const hit = applyMove(next, p, m);
+        walk(next, rest, seq.concat([hit ? { ...m, hit: true } : m]));
+      }
+    }
+    if (!moved) plays.push(seq);
+  };
+  walk(pos, diceToPlay(dice), []);
+
+  const max = Math.max(...plays.map((s) => s.length));
+  let best = plays.filter((s) => s.length === max);
+  if (max === 1 && dice[0] !== dice[1]) {
+    const big = Math.max(dice[0], dice[1]);
+    if (best.some((s) => s[0].die === big)) best = best.filter((s) => s[0].die === big);
+  }
+  return best;
+}
+
+/** Whether two moves are the same move (same checker path with the same die). */
+export const sameMove = (a, b) => a.from === b.from && a.to === b.to && a.die === b.die;
+
+/** The legal plays that start with the moves already played this turn. */
+export function playsAfter(plays, played) {
+  return plays.filter((s) => played.every((m, i) => s[i] && sameMove(s[i], m)));
+}
+
+/**
+ * The legal next single moves, given the plays for the roll and the moves already made this turn.
+ * Empty once the turn is complete.
+ */
+export function nextMoves(plays, played) {
+  const out = [];
+  for (const s of playsAfter(plays, played)) {
+    const m = s[played.length];
+    if (m && !out.some((o) => sameMove(o, m))) out.push(m);
+  }
+  return out;
+}
+
+/** Whether the moves played make a complete legal play (the turn can be confirmed). */
+export function isCompletePlay(plays, played) {
+  return plays.some((s) => s.length === played.length && s.every((m, i) => sameMove(m, played[i])));
+}
+
+/**
+ * The result once `winner` has borne off all 15: 1 for a single game, 2 for a gammon (the loser
+ * hasn't borne any off), 3 for a backgammon (gammon, and the loser still has a checker on the bar
+ * or in the winner's home board). Returns null while the game is still going.
+ */
+export function gameResult(pos, winner) {
+  if (pos[winner][OFF] < CHECKERS) return null;
+  const loser = pos[other(winner)];
+  if (loser[OFF] > 0) return { kind: 'single', multiplier: 1 };
+  // The winner's home board (their points 1..6) is the loser's points 19..24.
+  let stuck = loser[BAR] > 0;
+  for (let i = 19; i <= 24; i++) if (loser[i]) stuck = true;
+  return stuck ? { kind: 'backgammon', multiplier: 3 } : { kind: 'gammon', multiplier: 2 };
+}
+
+/** The board point (1..24, player 0's numbering) for player p's own point i. */
+export const boardPoint = (p, i) => (p === 0 ? i : 25 - i);
