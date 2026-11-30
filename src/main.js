@@ -215,7 +215,6 @@ function homeScreen() {
         { class: 'tagline' },
         'Play backgammon online with a friend. Free, no accounts: create a game and send the code.',
       ),
-      install.card,
       nameBox,
       h(
         'p',
@@ -248,6 +247,7 @@ function homeScreen() {
           )
         : null,
       h('div', { class: 'forms' }, create, join),
+      install.card, // installing as an app, at the bottom
     ].filter(Boolean), // (skip the parts that aren't there, e.g. no saved games)
   );
   syncMode();

@@ -190,11 +190,11 @@ names are required on the home page before creating or joining, saved per browse
 opening a game sends the current name, so a changed name shows on both boards.
 
 **App and search** (phase 6): installable (manifest, a service worker caching the app shell,
-sounds and fonts; the API is never cached). The home page has a Get the app card, with the
-browser's Install button where it has one (Android, Windows/desktop Chrome and Edge) and steps
+sounds and fonts; the API is never cached). The home page ends with an Install as an app section, with an Install now
+link that opens the browser's install dialog where it has one (Android, Windows/desktop Chrome and Edge) and steps
 for iPhone/iPad, Mac Safari and other Android browsers; Not now hides it behind a small install
 button in the corner. The game menu has Install app and a Full screen switch (where supported and
-not installed). The screen stays awake during a game. Icons (app, maskable, Apple, favicons) and
+not installed). The screen stays awake during a game. Icons (a die in front of a synthwave sunset; app, maskable, Apple, favicons) and
 the 1200x630 share image are drawn in scripts/art/ and rendered by scripts/icons.mjs. SEO: title,
 description, canonical, Open Graph and Twitter cards, JSON-LD, robots.txt (sessions disallowed)
 and sitemap.xml; session pages are marked noindex.

@@ -1,25 +1,29 @@
-// Getting the app: the home page's install card, the small install button that brings it back,
-// and the install sheet (from the game menu). What it says depends on the device (pwa.js
-// installWay): an Install button where the browser can install, or the steps for iPhone/iPad,
-// Mac Safari, Android browsers and others. Nothing shows once it's installed.
+// Installing as an app: the home page's install section (at the bottom), the small install button
+// that brings it back, and the install sheet (from the game menu). What it says depends on the
+// device (pwa.js installWay): an Install now link that opens the browser's install dialog on
+// Android, Windows and desktop Chrome/Edge, or the steps for iPhone/iPad, Mac Safari and others.
+// Nothing shows once it's installed.
 import { h, icon, sheet } from './dom.js';
 import { installWay, promptInstall, onInstallChange } from './pwa.js';
 import { pref, setPref } from './store.js';
 
-/** What to do on this device, as page content (with the Install button where there is one). */
+/** A link that opens the browser's install dialog (or, if it isn't offering one right now, `fallback`). */
+function installLink(done, fallback) {
+  const a = h('a', { href: '#', class: 'install-link', role: 'button' }, icon('install'), 'Install now');
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (installWay() === 'prompt') promptInstall().then((ok) => ok && done?.());
+    else if (fallback) fallback.hidden = false;
+  });
+  return a;
+}
+
+/** What to do on this device, as page content. */
 function steps(way, done) {
   const b = (text) => h('b', {}, text);
   switch (way) {
     case 'prompt':
-      return [
-        h('p', {}, 'Install Radgammon to play full screen from your home screen, dock or Start menu.'),
-        h(
-          'button',
-          { class: 'primary install-go', onclick: () => promptInstall().then((ok) => ok && done?.()) },
-          icon('install'),
-          ' Install',
-        ),
-      ];
+      return [h('p', {}, 'Play full screen from your home screen, dock or Start menu. ', installLink(done))];
     case 'ios':
       return [
         h('p', {}, 'On iPhone or iPad:'),
@@ -34,27 +38,24 @@ function steps(way, done) {
     case 'mac-safari':
       return [h('p', {}, 'In Safari: ', b('File'), ' → ', b('Add to Dock'), '.')];
     case 'android':
+    case 'chromium': {
+      // The link opens the browser's dialog as soon as it offers one; until then, these steps.
+      const how = h(
+        'p',
+        { class: 'note', hidden: true },
+        way === 'android'
+          ? ['Open the browser menu (⋮) and choose ', b('Install app'), ' or ', b('Add to Home screen'), '.']
+          : [
+              'Click the install icon at the right of the address bar, or open the browser menu and choose ',
+              b('Install Radgammon'),
+              '.',
+            ],
+      );
       return [
-        h(
-          'p',
-          {},
-          'Open your browser menu (⋮) and choose ',
-          b('Install app'),
-          ' or ',
-          b('Add to Home screen'),
-          '.',
-        ),
+        h('p', {}, 'Play full screen from your home screen, dock or Start menu. ', installLink(done, how)),
+        how,
       ];
-    case 'chromium':
-      return [
-        h(
-          'p',
-          {},
-          'Click the install icon at the right of the address bar, or open the browser menu and choose ',
-          b('Install Radgammon'),
-          '.',
-        ),
-      ];
+    }
     default:
       return [h('p', {}, 'Open radgammon.com in Chrome, Edge or Safari to install it as an app.')];
   }
@@ -66,7 +67,12 @@ const head = () =>
     'div',
     { class: 'install-head' },
     h('img', { src: '/icon-192.png', alt: '', width: 48, height: 48 }),
-    h('div', {}, h('b', {}, 'Get the app'), h('small', {}, 'Full screen, on your home screen, no app store')),
+    h(
+      'div',
+      {},
+      h('b', {}, 'Install as an app'),
+      h('small', {}, 'Full screen, on your home screen, no app store'),
+    ),
   );
 
 /** Open the install sheet (from the game menu or the home page's install button). */

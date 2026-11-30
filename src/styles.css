@@ -1509,6 +1509,20 @@ body.gl3d .dcube.can {
   padding-left: 22px;
   line-height: 1.6;
 }
+.install-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.install-link .icon {
+  width: 18px;
+  height: 18px;
+}
 .install-go {
   display: inline-flex;
   align-items: center;
