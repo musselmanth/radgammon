@@ -84,16 +84,57 @@ function homeScreen() {
   mode.addEventListener('change', syncMode);
 
   /** The name typed, saved for next time; shows an error and returns null when it's empty. */
+  /** The saved name; shows an error and opens the name box when there isn't one yet. */
   const takeName = () => {
-    const n = cleanName(name.value);
+    const n = cleanName(savedName());
     if (!n) {
-      error.textContent = 'Enter your name first';
-      name.focus();
+      error.textContent = 'Save your name first';
+      editName();
       return null;
     }
-    saveName(n);
     return n;
   };
+
+  // The name: shown as "Playing as Ann [Edit]" once saved; Edit opens a box with Save. Until a
+  // name is saved, the box is open and Create and Join wait.
+  const nameBox = h('div', { class: 'namebox' });
+  function showName() {
+    const n = cleanName(savedName());
+    if (!n) return editName();
+    nameBox.replaceChildren(
+      h('span', { class: 'note' }, 'Playing as '),
+      h('b', { class: 'myname' }, n),
+      h('button', { type: 'button', class: 'edit', onclick: () => editName() }, 'Edit'),
+    );
+    syncName();
+  }
+  function editName() {
+    name.value = savedName();
+    const form = h(
+      'form',
+      {
+        class: 'nameform',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const n = cleanName(name.value);
+          if (!n) return name.focus();
+          saveName(n);
+          error.textContent = '';
+          showName();
+        },
+      },
+      h('label', {}, 'Your name ', name),
+      h('button', { class: 'primary' }, 'Save'),
+    );
+    nameBox.replaceChildren(form);
+    syncName();
+    name.focus();
+  }
+  /** Create and Join are enabled once a name is saved. */
+  function syncName() {
+    const ok = !!cleanName(savedName());
+    for (const b of app.querySelectorAll('.forms button[type=submit]')) b.disabled = !ok;
+  }
 
   const create = h(
     'form',
@@ -159,11 +200,11 @@ function homeScreen() {
   const saved = savedSessions();
   app.replaceChildren(
     h('h1', {}, 'Radgammon'),
-    h('label', { class: 'name' }, 'Your name ', name),
+    nameBox,
     h(
       'p',
       { class: 'note name-note' },
-      'Saved in this browser. Change it any time: your games show the new name.',
+      'Saved in this browser. If you change it, your games show the new name.',
     ),
     error,
     saved.length
@@ -193,18 +234,7 @@ function homeScreen() {
     h('div', { class: 'forms' }, create, join),
   );
   syncMode();
-  // A name is needed to create or join: the buttons wait for one, and it's saved as it's typed.
-  const syncName = () => {
-    const ok = !!cleanName(name.value);
-    for (const b of app.querySelectorAll('.forms button[type=submit]')) b.disabled = !ok;
-    if (ok) {
-      saveName(cleanName(name.value));
-      error.textContent = '';
-    }
-  };
-  name.addEventListener('input', syncName);
-  syncName();
-  if (!cleanName(name.value)) name.focus();
+  showName();
 }
 
 route();

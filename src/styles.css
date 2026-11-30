@@ -136,8 +136,31 @@ button.info {
 .forms button[type='submit'] {
   margin-top: auto;
 }
-.name {
+.namebox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
   font-size: 18px;
+}
+.namebox .myname {
+  font-size: 22px;
+  color: var(--cyan);
+}
+.namebox .edit {
+  min-height: 0;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+.nameform {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.nameform label {
+  flex: 1;
+  margin: 0;
 }
 .note {
   color: var(--dim);
