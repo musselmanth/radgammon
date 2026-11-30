@@ -23,6 +23,12 @@ const VOLUME = 0.9;
  */
 export const DICE_SETS = [
   {
+    id: 'synth',
+    label: 'Synthesized felt board',
+    about: 'Made from scratch: click, die ring, felt thump',
+    synth: true,
+  },
+  {
     id: 'felt',
     label: 'Casino felt',
     about: 'Dice on a felt casino table (Kenney)',
@@ -71,7 +77,9 @@ export const DICE_SETS = [
     clack: 2,
   },
 ];
-let diceSet = DICE_SETS.some((d) => d.id === pref('diceSound', 'felt')) ? pref('diceSound', 'felt') : 'felt';
+let diceSet = DICE_SETS.some((d) => d.id === pref('diceSound2', 'synth'))
+  ? pref('diceSound2', 'synth')
+  : 'synth';
 
 let ctx = null;
 let master = null;
@@ -174,6 +182,7 @@ function loadSet(name, path, count) {
 /** Load a dice sound set (its hard hits, soft hits and clacks). Resolves when done. */
 function loadDice(id) {
   const set = DICE_SETS.find((d) => d.id === id);
+  if (set.synth) return Promise.resolve(); // made on the fly, nothing to load
   return Promise.all(
     [
       ['die-hard', set.hard],
@@ -190,7 +199,7 @@ export const diceSound = () => diceSet;
 export function setDiceSound(id) {
   if (!DICE_SETS.some((d) => d.id === id)) return;
   diceSet = id;
-  setPref('diceSound', id);
+  setPref('diceSound2', id);
   if (ctx) loadDice(id);
 }
 
@@ -247,12 +256,14 @@ export function play(name, { gain = 1, rate = 1, pan = 0, at = 0, lowpass = 0 } 
 export function diceTrack(track, panAt, stepsPerSecond, set = diceSet) {
   if (!live()) return;
   const die = (kind) => `${set}/${kind}`; // the chosen set's samples
+  const synth = DICE_SETS.find((d) => d.id === set)?.synth;
   for (const e of track.events ?? []) {
     const at = e.step / stepsPerSecond;
     const pan = panAt(e.step);
     const level = Math.min(1, Math.pow(e.s / 9, 0.85));
     if (level < 0.05) continue;
-    if (e.kind === 'dice') play(die('dice-clack'), { at, pan, gain: 0.25 + 0.75 * level });
+    if (synth) synthHit(at, pan, e.kind === 'slide' ? 0.3 : level, e.kind);
+    else if (e.kind === 'dice') play(die('dice-clack'), { at, pan, gain: 0.25 + 0.75 * level });
     else if (e.kind === 'checker') play('chip-collide', { at, pan, gain: 0.6 * level, rate: 1.25 });
     else if (e.kind === 'wall')
       play(die('die-hard'), { at, pan, gain: 0.8 * level, rate: 0.82, lowpass: 2200 });
@@ -301,6 +312,79 @@ export function previewDice(id) {
       diceTrack({ events, roll }, () => pan, 120, id);
     });
   });
+}
+
+/**
+ * One synthesized die impact on a felt board, `at` seconds from now: a contact click (a few ms of
+ * filtered noise), the die's own ring (three short damped tones at a plastic cube's resonances,
+ * nudged per hit since it lands on different faces and edges) and the felt's low, muffled thump.
+ * Die on die is brighter with no thump; the frame is a woodier knock.
+ */
+function synthHit(at, pan, level, kind) {
+  const t = ctx.currentTime + at + 0.005;
+  const j = () => 0.92 + Math.random() * 0.16;
+  const out = ctx.createGain();
+  out.gain.value = level;
+  const p = panner(pan);
+  out.connect(p);
+  p.connect(master);
+  /** A decaying layer: `node` into a gain from `g` down to silence over `d` seconds. */
+  const env = (node, g, d) => {
+    const e = ctx.createGain();
+    e.gain.setValueAtTime(g, t);
+    e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    node.connect(e);
+    e.connect(out);
+  };
+  const clack = kind === 'dice';
+  // The contact click: stronger for harder hits.
+  const n = ctx.createBufferSource();
+  n.buffer = noise;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = (clack ? 6500 : 4300) * j();
+  bp.Q.value = 1.1;
+  n.connect(bp);
+  env(bp, (clack ? 0.9 : 0.55) * Math.pow(level, 0.4), 0.007);
+  n.start(t, Math.random() * 0.5);
+  n.stop(t + 0.03);
+  // The die's ring.
+  const modes = clack
+    ? [
+        [2700, 0.32, 0.035],
+        [4300, 0.24, 0.026],
+        [6600, 0.14, 0.018],
+      ]
+    : [
+        [2200, 0.2, 0.02],
+        [3600, 0.14, 0.015],
+        [5600, 0.07, 0.011],
+      ];
+  for (const [f, g, d] of modes) {
+    const o = ctx.createOscillator();
+    o.frequency.value = f * j();
+    env(o, g, d * j());
+    o.start(t);
+    o.stop(t + d * 1.2 + 0.02);
+  }
+  if (clack) return;
+  // The board: a low thump that drops in pitch, and a puff of muffled noise (the felt).
+  const wood = kind === 'wall';
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime((wood ? 240 : 160) * j(), t);
+  o.frequency.exponentialRampToValueAtTime(wood ? 140 : 85, t + 0.05);
+  env(o, wood ? 0.5 : 0.75, wood ? 0.07 : 0.05);
+  o.start(t);
+  o.stop(t + 0.1);
+  const n2 = ctx.createBufferSource();
+  n2.buffer = noise;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = wood ? 1600 : 900;
+  n2.connect(lp);
+  env(lp, 0.35, 0.03);
+  n2.start(t, Math.random() * 0.5);
+  n2.stop(t + 0.05);
 }
 
 /** The soft rumble of a die rolling and sliding on the board, following its speed envelope. */
