@@ -24,8 +24,8 @@ const VOLUME = 0.9;
 export const DICE_SETS = [
   {
     id: 'synth',
-    label: 'Synthesized felt board',
-    about: 'Made from scratch: click, die ring, felt thump',
+    label: 'Felt board (modelled)',
+    about: 'Synthesized from measurements of real dice hits',
     synth: true,
   },
   {
@@ -314,77 +314,80 @@ export function previewDice(id) {
   });
 }
 
+// Synthesized impacts, modelled on measurements of real dice hits (octave-band levels over time,
+// from recordings of dice on felt and on card over wood): dB per band, at [0-3, 3-10, 10-25,
+// 25-60, 60-120] ms after the hit, relative to the loudest band at impact. Real hits peak at
+// 600-1200 Hz; the board's low body swells just after the hit; the mids fall ~15 dB within 25 ms.
+const BANDS = [150, 300, 600, 1200, 2400, 4800, 9600];
+const WINDOWS = [0.0015, 0.0065, 0.0175, 0.0425, 0.09]; // seconds: the middle of each window
+const PROFILES = {
+  // A felt backgammon board: mostly the felt recordings, with a little of the board's body.
+  felt: [
+    [-15, -7, -7, -16, -36],
+    [-7, -5, -10, -20, -40],
+    [0, -2, -13, -24, -44],
+    [-1, -5, -15, -24, -46],
+    [-6, -13, -22, -32, -52],
+    [-12, -21, -30, -40, -56],
+    [-20, -30, -38, -46, -60],
+  ],
+  // Die on die: plastic on plastic, brighter, no board body.
+  dice: [
+    [-30, -36, -45, -55, -65],
+    [-20, -26, -36, -48, -60],
+    [-8, -14, -26, -40, -56],
+    [0, -6, -18, -32, -50],
+    [-2, -8, -20, -34, -52],
+    [-6, -14, -26, -40, -56],
+    [-12, -22, -34, -46, -60],
+  ],
+  // The frame (wood): the card-over-wood measurements, which ring on longer.
+  wall: [
+    [-15, -8, -5, -11, -40],
+    [-7, -5, -8, -15, -42],
+    [-3, -3, -9, -12, -42],
+    [0, 0, -7, -12, -42],
+    [-1, -5, -10, -17, -46],
+    [-6, -9, -14, -21, -50],
+    [-11, -17, -21, -27, -54],
+  ],
+};
+
 /**
- * One synthesized die impact on a felt board, `at` seconds from now: a contact click (a few ms of
- * filtered noise), the die's own ring (three short damped tones at a plastic cube's resonances,
- * nudged per hit since it lands on different faces and edges) and the felt's low, muffled thump.
- * Die on die is brighter with no thump; the frame is a woodier knock.
+ * One synthesized die impact, `at` seconds from now: noise split into octave bands, each shaped
+ * over time to a measured profile, with small random differences per hit (a die lands on
+ * different faces and edges). Softer hits lose more of their highs, as real ones do.
  */
 function synthHit(at, pan, level, kind) {
   const t = ctx.currentTime + at + 0.005;
-  const j = () => 0.92 + Math.random() * 0.16;
+  const profile = PROFILES[kind === 'dice' ? 'dice' : kind === 'wall' ? 'wall' : 'felt'];
+  const stretch = 0.85 + Math.random() * 0.3; // some hits ring a little longer
   const out = ctx.createGain();
-  out.gain.value = level;
+  out.gain.value = 0.55 * level;
   const p = panner(pan);
   out.connect(p);
   p.connect(master);
-  /** A decaying layer: `node` into a gain from `g` down to silence over `d` seconds. */
-  const env = (node, g, d) => {
-    const e = ctx.createGain();
-    e.gain.setValueAtTime(g, t);
-    e.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    node.connect(e);
-    e.connect(out);
-  };
-  const clack = kind === 'dice';
-  // The contact click: stronger for harder hits.
-  const n = ctx.createBufferSource();
-  n.buffer = noise;
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.value = (clack ? 6500 : 4300) * j();
-  bp.Q.value = 1.1;
-  n.connect(bp);
-  env(bp, (clack ? 0.9 : 0.55) * Math.pow(level, 0.4), 0.007);
-  n.start(t, Math.random() * 0.5);
-  n.stop(t + 0.03);
-  // The die's ring.
-  const modes = clack
-    ? [
-        [2700, 0.32, 0.035],
-        [4300, 0.24, 0.026],
-        [6600, 0.14, 0.018],
-      ]
-    : [
-        [2200, 0.2, 0.02],
-        [3600, 0.14, 0.015],
-        [5600, 0.07, 0.011],
-      ];
-  for (const [f, g, d] of modes) {
-    const o = ctx.createOscillator();
-    o.frequency.value = f * j();
-    env(o, g, d * j());
-    o.start(t);
-    o.stop(t + d * 1.2 + 0.02);
-  }
-  if (clack) return;
-  // The board: a low thump that drops in pitch, and a puff of muffled noise (the felt).
-  const wood = kind === 'wall';
-  const o = ctx.createOscillator();
-  o.frequency.setValueAtTime((wood ? 240 : 160) * j(), t);
-  o.frequency.exponentialRampToValueAtTime(wood ? 140 : 85, t + 0.05);
-  env(o, wood ? 0.5 : 0.75, wood ? 0.07 : 0.05);
-  o.start(t);
-  o.stop(t + 0.1);
-  const n2 = ctx.createBufferSource();
-  n2.buffer = noise;
-  const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = wood ? 1600 : 900;
-  n2.connect(lp);
-  env(lp, 0.35, 0.03);
-  n2.start(t, Math.random() * 0.5);
-  n2.stop(t + 0.05);
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  BANDS.forEach((f, b) => {
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = f * (0.94 + Math.random() * 0.12);
+    bp.Q.value = 1.4;
+    const g = ctx.createGain();
+    const tilt = f > 1200 ? (1 - level) * 8 * Math.log2(f / 1200) : 0; // soft hits are duller
+    const vary = (Math.random() - 0.5) * 4;
+    const gainAt = (k) => Math.pow(10, (profile[b][k] - tilt + vary) / 20);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gainAt(0), t + 0.0008);
+    WINDOWS.forEach((w, k) => g.gain.exponentialRampToValueAtTime(gainAt(k), t + w * stretch));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15 * stretch);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(out);
+  });
+  src.start(t, Math.random() * 0.8);
+  src.stop(t + 0.17);
 }
 
 /** The soft rumble of a die rolling and sliding on the board, following its speed envelope. */
