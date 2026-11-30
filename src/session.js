@@ -29,6 +29,7 @@ export function sessionScreen(app, code, go) {
   let turnMoves = [[], []]; // moves made this turn per player, for the game log
   let resignSheet = null;
   let lastTick = null; // the last timer second that ticked
+  let replaying = false; // filling the game log from history (no slide-in)
   let tickDeadline = null; // the countdown it belongs to
 
   const name = (p) => state?.seats[p]?.name ?? `Player ${p + 1}`;
@@ -174,6 +175,12 @@ export function sessionScreen(app, code, go) {
         if (!table.isConnected) app.replaceChildren(table);
         show(msg.state);
         drawer.setChat(msg.chat);
+        // The game log so far, from the server (it keeps the history across reloads).
+        drawer.clearLog();
+        turnMoves = [[], []];
+        replaying = true;
+        for (const e of msg.log ?? []) logEvent(e);
+        replaying = false;
       } else if (msg.type === 'state') {
         if (msg.ack !== undefined) pending.delete(msg.ack);
         show(msg.state, msg.events);
@@ -809,48 +816,48 @@ export function sessionScreen(app, code, go) {
     switch (e.type) {
       case 'new-game':
         turnMoves = [[], []];
-        return drawer.addLog(`— Game ${e.gameNo} —`);
+        return drawer.addLog(`— Game ${e.gameNo} —`, !replaying);
       case 'opening-roll':
-        return drawer.addLog(`${n(e.player)} rolls ${e.die} for the start`);
+        return drawer.addLog(`${n(e.player)} rolls ${e.die} for the start`, !replaying);
       case 'opening-tie':
-        return drawer.addLog('Tie: roll again');
+        return drawer.addLog('Tie: roll again', !replaying);
       case 'first-turn':
-        return drawer.addLog(`${n(e.player)} goes first with ${e.dice.join('-')}`);
+        return drawer.addLog(`${n(e.player)} goes first with ${e.dice.join('-')}`, !replaying);
       case 'roll':
-        return drawer.addLog(`${n(e.player)} rolls ${e.dice.join('-')}`);
+        return drawer.addLog(`${n(e.player)} rolls ${e.dice.join('-')}`, !replaying);
       case 'move':
         return turnMoves[e.player].push(e.move);
       case 'undo':
         return turnMoves[e.player].pop();
       case 'turn': {
         const p = 1 - e.player;
-        if (turnMoves[p].length) drawer.addLog(`${n(p)}: ${turnMoves[p].map(fmt).join(' ')}`);
+        if (turnMoves[p].length) drawer.addLog(`${n(p)}: ${turnMoves[p].map(fmt).join(' ')}`, !replaying);
         turnMoves[p] = [];
         return;
       }
       case 'pass':
-        return drawer.addLog(`${n(e.player)} can't move`);
+        return drawer.addLog(`${n(e.player)} can't move`, !replaying);
       case 'timeout':
-        return drawer.addLog('Time ran out');
+        return drawer.addLog('Time ran out', !replaying);
       case 'double':
-        return drawer.addLog(`${n(e.player)} doubles to ${e.value}`);
+        return drawer.addLog(`${n(e.player)} doubles to ${e.value}`, !replaying);
       case 'take':
-        return drawer.addLog(`${n(e.player)} takes`);
+        return drawer.addLog(`${n(e.player)} takes`, !replaying);
       case 'drop':
-        return drawer.addLog(`${n(e.player)} drops`);
+        return drawer.addLog(`${n(e.player)} drops`, !replaying);
       case 'resign-offer':
-        return drawer.addLog(`${n(e.player)} offers to resign`);
+        return drawer.addLog(`${n(e.player)} offers to resign`, !replaying);
       case 'resign-rejected':
-        return drawer.addLog(`${n(e.player)} plays on`);
+        return drawer.addLog(`${n(e.player)} plays on`, !replaying);
       case 'win':
       case 'resign-accepted': {
         const w = e.result.winner;
-        if (turnMoves[w].length) drawer.addLog(`${n(w)}: ${turnMoves[w].map(fmt).join(' ')}`);
+        if (turnMoves[w].length) drawer.addLog(`${n(w)}: ${turnMoves[w].map(fmt).join(' ')}`, !replaying);
         turnMoves = [[], []];
-        return drawer.addLog(`${n(w)} wins ${e.result.points}`);
+        return drawer.addLog(`${n(w)} wins ${e.result.points}`, !replaying);
       }
       case 'match-won':
-        return drawer.addLog(`${n(e.player)} wins the match!`);
+        return drawer.addLog(`${n(e.player)} wins the match!`, !replaying);
       default:
     }
   }

@@ -23,6 +23,7 @@ const fail = (msg) => {
 export const AUTO_PASS_MS = 1800; // pause before a roll with no legal moves passes
 export const EXPIRE_MS = 90 * 24 * 3600 * 1000; // sessions go after ~90 days without activity
 export const CHAT_KEEP = 100; // chat messages kept for players who reconnect
+export const LOG_KEEP = 400; // game events kept for the game log (sent to players on connecting)
 const CHAT_RATE = { count: 5, perMs: 10_000 }; // at most 5 chat messages per 10 seconds
 const REACT_RATE = { count: 3, perMs: 3_000 };
 
@@ -120,6 +121,14 @@ export function rename(session, seat, name) {
   const s = structuredClone(session);
   s.seats[seat].name = n;
   return s;
+}
+
+/** The session with `events` added to its game log (presence updates aren't game history). */
+export function logEvents(session, events) {
+  const add = events.filter((e) => e.type !== 'presence');
+  if (!add.length) return session;
+  const log = [...(session.log ?? []), ...add];
+  return { ...session, log: log.slice(-LOG_KEEP) };
 }
 
 /** Who the timer is running for: the player who has to act, or null when both do (opening roll). */

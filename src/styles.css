@@ -236,14 +236,17 @@ body.playing #app {
 }
 .chatpanel {
   min-height: 0;
-  display: grid;
-  /* the game log on top, the chat under it, the message box at the bottom */
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr) auto;
-  gap: 6px;
-  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px 8px;
   border-radius: 12px;
   background: var(--glass);
   border: 1px solid var(--line);
+}
+.tabs .badge-count {
+  position: static;
+  display: inline-block;
+  margin-left: 6px;
 }
 .topbar {
   display: flex;
@@ -813,8 +816,6 @@ body.playing #app {
 }
 .chatpanel .chatlist {
   margin: 0;
-  padding-top: 4px;
-  border-top: 1px solid var(--line); /* on the chat side: the log's fade would hide it */
 }
 .chatpanel .loglist::-webkit-scrollbar {
   display: none;

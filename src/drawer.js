@@ -1,17 +1,20 @@
 // The chat and game log panel, built into the table (under the board in portrait, between the
-// players in landscape). The game log runs on top, always visible: the newest line at the top in
-// bold, sliding in as it happens, older lines fading out further down (scrollable, no scrollbar).
-// The chat is below it. Reactions are separate: they pop next to the player's name (session.js).
+// players in landscape), with two tabs. The game log keeps the whole game history (the server
+// stores it and sends it on connecting) and runs whichever tab is showing: the newest line at
+// the top in bold, sliding in as it happens, older lines fading out further down (scrollable,
+// no scrollbar). Reactions are separate: they pop next to the player's name (session.js).
 import { h } from './dom.js';
 import { CHAT_MAX } from '../shared/protocol.js';
 
-const LOG_KEEP = 200; // game log lines kept
+const LOG_KEEP = 400; // game log lines kept
 
 /**
  * Create the panel. `onSend(text)` sends a chat message; `nameOf(seat)` gives player names;
- * `mySeat()` the viewer's seat. Returns { el, addChat, setChat, addLog }.
+ * `mySeat()` the viewer's seat. Returns { el, addChat, setChat, addLog, clearLog }.
  */
 export function createDrawer({ onSend, nameOf, mySeat }) {
+  let unread = 0;
+  let tab = 'chat';
   const logList = h('ul', { class: 'loglist', 'aria-live': 'polite', 'aria-label': 'Game log' });
   const chatList = h('ul', { class: 'chatlist', 'aria-live': 'polite', 'aria-label': 'Chat' });
   const input = h('input', { maxlength: CHAT_MAX, placeholder: 'Say something', 'aria-label': 'Message' });
@@ -28,7 +31,32 @@ export function createDrawer({ onSend, nameOf, mySeat }) {
     input,
     h('button', { class: 'primary' }, 'Send'),
   );
-  const el = h('section', { class: 'chatpanel', 'aria-label': 'Game log and chat' }, logList, chatList, form);
+  const badge = h('span', { class: 'badge-count', hidden: true });
+  const tabs = {
+    chat: h('button', { role: 'tab', onclick: () => show('chat') }, 'Chat', badge),
+    log: h('button', { role: 'tab', onclick: () => show('log') }, 'Game log'),
+  };
+  const el = h(
+    'section',
+    { class: 'chatpanel', 'aria-label': 'Chat and game log' },
+    h('div', { class: 'tabs', role: 'tablist' }, tabs.chat, tabs.log),
+    chatList,
+    logList,
+    form,
+  );
+
+  /** Switch tab (the log and chat keep everything either way). */
+  function show(t) {
+    tab = t;
+    for (const [k, b] of Object.entries(tabs)) b.setAttribute('aria-selected', String(k === t));
+    chatList.hidden = form.hidden = t !== 'chat';
+    logList.hidden = t !== 'log';
+    if (t === 'chat') {
+      unread = 0;
+      badge.hidden = true;
+      chatDown();
+    } else logList.scrollTop = 0;
+  }
 
   /** One chat line. */
   const line = (m) =>
@@ -40,11 +68,17 @@ export function createDrawer({ onSend, nameOf, mySeat }) {
     );
   const chatDown = () => (chatList.scrollTop = chatList.scrollHeight);
 
+  show('chat');
   return {
     el,
-    /** Add a new chat message (newest at the bottom, as chats go). */
+    /** Add a new chat message (counted as unread while the log tab is showing). */
     addChat(m) {
       chatList.append(line(m));
+      if (tab !== 'chat' && m.seat !== mySeat()) {
+        unread++;
+        badge.textContent = unread > 9 ? '9+' : String(unread);
+        badge.hidden = false;
+      }
       chatDown();
     },
     /** Replace the chat history (on connect). */
@@ -52,11 +86,15 @@ export function createDrawer({ onSend, nameOf, mySeat }) {
       chatList.replaceChildren(...messages.map(line));
       chatDown();
     },
-    /** Add a game log line: at the top, sliding in. */
-    addLog(text) {
-      logList.prepend(h('li', { class: 'new' }, text));
+    /** Add a game log line at the top; `slide` animates it in (not for history being replayed). */
+    addLog(text, slide = true) {
+      logList.prepend(h('li', { class: slide ? 'new' : '' }, text));
       while (logList.children.length > LOG_KEEP) logList.lastElementChild.remove();
       logList.scrollTop = 0;
+    },
+    /** Empty the game log (before replaying the history on connect). */
+    clearLog() {
+      logList.replaceChildren();
     },
   };
 }

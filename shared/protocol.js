@@ -17,7 +17,8 @@
  *
  * Server -> client (JSON):
  *   { type: 'seats', seats }              you're not seated yet: who's in each seat, who's connected
- *   { type: 'welcome', seat, token, state, chat }   you're seated; save the token for reconnecting
+ *   { type: 'welcome', seat, token, state, chat, log }   you're seated (save the token for
+ *                                         reconnecting); log: the game events so far
  *   { type: 'state', state, events, ack } the session changed; events drive sounds and animations
  *   { type: 'chat', message }             a new chat message
  *   { type: 'reaction', seat, emoji }

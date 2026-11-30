@@ -146,8 +146,10 @@ export class Session extends DurableObject {
         connected: this.connected(),
         now,
       });
-      await this.save();
       const started = !hadGame && this.session.game;
+      if (started)
+        this.session = S.logEvents(this.session, [{ type: 'new-game', gameNo: this.session.gameNo }]);
+      await this.save();
       return this.seat(
         ws,
         msg.seat,
@@ -161,13 +163,13 @@ export class Session extends DurableObject {
     switch (msg.type) {
       case 'action': {
         const r = S.act(this.session, seat, msg.action, { now, rng: cryptoRng });
-        this.session = r.session;
+        this.session = S.logEvents(r.session, r.events);
         await this.save();
         return this.broadcast(r.events, { ackWs: ws, ack: msg.seq });
       }
       case 'ready': {
         const r = S.ready(this.session, seat, { options: msg.options, now });
-        this.session = r.session;
+        this.session = S.logEvents(r.session, r.events);
         await this.save();
         return this.broadcast(r.events);
       }
@@ -196,6 +198,7 @@ export class Session extends DurableObject {
       token,
       state: S.viewFor(this.session, seat, connected, Date.now()),
       chat: this.session.chat,
+      log: this.session.log ?? [], // the game's events so far, for the game log
     });
     this.broadcast(events, { skip: ws });
   }
@@ -226,7 +229,7 @@ export class Session extends DurableObject {
     }
     const r = S.tick(this.session, { now, rng: cryptoRng });
     if (r.session !== this.session) {
-      this.session = r.session;
+      this.session = S.logEvents(r.session, r.events);
       await this.save();
       this.broadcast(r.events);
     } else {

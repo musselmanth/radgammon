@@ -6,6 +6,8 @@ import {
   act,
   ready,
   rename,
+  logEvents,
+  LOG_KEEP,
   tick,
   nextAlarm,
   isExpired,
@@ -339,6 +341,19 @@ describe('chat and reactions', () => {
     for (let i = 0; i < 3; i++) s = react(s, 0, '🔥', { now: T0 });
     expect(() => react(s, 0, '🔥', { now: T0 })).toThrow(/Slow down/);
     expect(() => react(s, 0, '🔥', { now: T0 + 3000 })).not.toThrow();
+  });
+});
+
+describe('game log', () => {
+  it('keeps game events (not presence), the most recent LOG_KEEP', () => {
+    let s = seated();
+    s = logEvents(s, [{ type: 'presence' }]);
+    expect(s.log).toBeUndefined();
+    s = logEvents(s, [{ type: 'roll', player: 0, dice: [3, 1] }, { type: 'presence' }]);
+    expect(s.log).toEqual([{ type: 'roll', player: 0, dice: [3, 1] }]);
+    for (let i = 0; i < LOG_KEEP + 5; i++) s = logEvents(s, [{ type: 'turn', player: i % 2, n: i }]);
+    expect(s.log).toHaveLength(LOG_KEEP);
+    expect(s.log.at(-1).n).toBe(LOG_KEEP + 4);
   });
 });
 
