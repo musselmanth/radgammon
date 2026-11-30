@@ -28,6 +28,9 @@ function div(cls, ...children) {
   return el;
 }
 
+/** The only item of a list, or undefined if there are none or several. */
+const onlyOne = (list) => (list.length === 1 ? list[0] : undefined);
+
 /** A button with a class and click handler. */
 function button(label, cls, on, enabled = true) {
   const b = document.createElement('button');
@@ -55,7 +58,7 @@ function diceTray(dir) {
      * seats[i]: die i's colour (default `seat`). from: the second die slides in from another die
      * (the first turn: the losing opening die joins the winner's), see gfx.js.
      */
-    set(values, { seat, seats, roll, used = [], left = null, from = null }) {
+    set(values, { seat, seats, roll, used = [], left = null, from = null, active = -1 }) {
       el.hidden = !values.length;
       dice.forEach((d, i) => {
         d.el.hidden = i >= values.length;
@@ -65,6 +68,7 @@ function diceTray(dir) {
             roll: roll && !slideIn,
             seat: seats?.[i] ?? seat,
             used: used[i],
+            active: i === active, // the die single-tap moves use
             dir,
             from: slideIn ? from : null,
           });
@@ -108,6 +112,9 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
   let dests = new Map(); // destination -> moves, for the selected checker
   let press = null; // pointer state: { pt, x, y, drag, ghost, id }
   let lastPhase = null; // the game phase last drawn (to spot the end of the opening roll)
+  // Single-tap moves (a setting): the die value taps move by, and the moves it allows now.
+  let activeDie = null;
+  let tapMoves = [];
 
   /** Redraw from `view` (default: the last one) and the selection. */
   function render(v = view) {
@@ -118,10 +125,24 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     const g = v.game;
     const me = v.me;
     const opp = 1 - me;
-    sources = new Set(v.canMove ? legalNext(g).map((m) => m.from) : []);
-    if (selected !== null && !sources.has(selected)) selected = null;
-    if (selected === null && sources.size === 1 && !press) [selected] = sources; // e.g. entering from the bar
-    dests = selected !== null ? destinations(g.plays, g.played, selected) : new Map();
+    const next = v.canMove ? legalNext(g) : [];
+    const single = v.singleTap && v.canMove && !press?.drag;
+    tapMoves = [];
+    if (single) {
+      // Single-tap: one die is chosen (the highest playable, unless the player picked the other);
+      // every checker that can move by it is a source, and all their destinations show at once.
+      const values = [...new Set(next.map((m) => m.die))];
+      if (!values.includes(activeDie)) activeDie = values.length ? Math.max(...values) : null;
+      tapMoves = next.filter((m) => m.die === activeDie);
+      sources = new Set(tapMoves.map((m) => m.from));
+      selected = null;
+      dests = new Map(tapMoves.map((m) => [m.to, [m]]));
+    } else {
+      sources = new Set(next.map((m) => m.from));
+      if (selected !== null && !sources.has(selected)) selected = null;
+      if (selected === null && sources.size === 1 && !press) [selected] = sources; // e.g. entering from the bar
+      dests = selected !== null ? destinations(g.plays, g.played, selected) : new Map();
+    }
     const lifted = press?.drag ? press.pt : null;
 
     const parts = [];
@@ -239,6 +260,13 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
           : null,
         roll: rolled.has(g.turn),
         used: isDouble ? [false, false].map(() => g.played.length === 4) : used,
+        // single-tap: glow the die being used (doubles: both are the same, glow the first)
+        active:
+          v.singleTap && v.canMove
+            ? isDouble
+              ? 0
+              : g.dice.findIndex((d, i) => d === activeDie && !used[i])
+            : -1,
         left: isDouble ? all.length - g.played.length : null,
       };
     }
@@ -252,6 +280,21 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     buttons.right.replaceChildren();
     if (v.canDouble) buttons.right.append(button(`Double`, 'double', onDouble));
     if (v.canRoll) buttons.right.append(button('Roll', 'roll primary', onRoll));
+    if (v.canMove && v.singleTap) {
+      // Which die single-tap moves use: tap the other to use it first.
+      const values = [...new Set(legalNext(g).map((m) => m.die))].sort((a, b) => b - a);
+      if (values.length > 1) {
+        for (const d of values) {
+          const b = button(String(d), `diepick${d === activeDie ? ' on' : ''}`, () => {
+            activeDie = d;
+            render();
+          });
+          b.setAttribute('aria-label', `Move by ${d}`);
+          b.setAttribute('aria-pressed', String(d === activeDie));
+          buttons.left.append(b);
+        }
+      }
+    }
     if (v.canMove) {
       const undo = button('↶', 'undo', onUndo, v.canUndo);
       undo.title = 'Undo';
@@ -284,6 +327,12 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
 
   /** A tap on point pt: move there if it's a destination, else pick up / put down a checker. */
   function tap(pt) {
+    if (tapMoves.length) {
+      // Single-tap: a checker moves by the chosen die; a destination only one checker reaches works too.
+      const m = tapMoves.find((x) => x.from === pt) ?? onlyOne(tapMoves.filter((x) => x.to === pt));
+      if (m) onMoves([m]);
+      return;
+    }
     if (selected !== null && dests.has(pt)) {
       const moves = dests.get(pt);
       selected = null;

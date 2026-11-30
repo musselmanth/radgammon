@@ -68,8 +68,8 @@ export function createDie() {
     el,
     set(v, opts = {}) {
       last = [v, opts];
-      const { seat = 0, used = false } = opts;
-      flat.className = `die2d c${seat}${used ? ' used' : ''}`;
+      const { seat = 0, used = false, active = false } = opts;
+      flat.className = `die2d c${seat}${used ? ' used' : ''}${active ? ' active' : ''}`;
       if (v !== shown) {
         shown = v;
         flat.replaceChildren(

@@ -694,6 +694,7 @@ export function createDie3d(slot) {
   let value = null;
   let seat = null;
   let used = false;
+  let active = false; // single-tap moves are using this die: it glows
   let track = null; // the throw being played back (or finished), in die-lengths around the half
   let start = 0;
   const rest = new THREE.Quaternion(); // the resting orientation when sitting on the slot
@@ -739,6 +740,8 @@ export function createDie3d(slot) {
   function applyLook() {
     if (!materials) return;
     materials[0].color.setHex(DIE_TINT[seat ?? 0]);
+    materials[0].emissive.setHex(active ? DIE_TINT[seat ?? 0] : 0x000000);
+    materials[0].emissiveIntensity = active ? 0.45 : 0;
     for (const m of materials) {
       m.opacity = used ? 0.35 : 1;
       m.depthWrite = !used;
@@ -786,7 +789,7 @@ export function createDie3d(slot) {
     slot,
     localPose, // for another die sliding in from this one
     hide,
-    set(v, { roll = false, seat: st = 0, used: u = false, dir = 1, from = null } = {}) {
+    set(v, { roll = false, seat: st = 0, used: u = false, dir = 1, from = null, active: a = false } = {}) {
       const board = slot.closest('.board');
       if (!board) return;
       if (!sc) {
@@ -796,9 +799,10 @@ export function createDie3d(slot) {
       }
       const changed = v !== value;
       value = v;
-      if (st !== seat || u !== used) {
+      if (st !== seat || u !== used || a !== active) {
         seat = st;
         used = u;
+        active = a;
         applyLook();
       }
       if (changed) {

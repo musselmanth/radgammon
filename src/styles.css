@@ -1056,6 +1056,24 @@ body.playing #app {
   font-size: max(13px, 2.4cqw);
   border-radius: 1.6cqw;
 }
+/* Single-tap moves: the die picker (the chosen one lit), and the chosen flat die outlined. */
+.mid .diepick {
+  min-width: 5.4cqw;
+  padding: 1cqw 1.6cqw;
+  font-family: var(--num);
+  font-weight: 700;
+  color: var(--dim);
+}
+.mid .diepick.on {
+  color: #1a1240;
+  background: var(--yellow);
+  box-shadow: 0 0 12px rgba(255, 210, 63, 0.7);
+}
+.die2d.active {
+  box-shadow:
+    0 0 0 2px var(--yellow),
+    0 0 14px rgba(255, 210, 63, 0.7);
+}
 .mid .roll {
   padding: 1.4cqw 4cqw;
   font-size: max(15px, 3cqw);

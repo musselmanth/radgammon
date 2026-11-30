@@ -25,6 +25,7 @@ export function sessionScreen(app, code, go) {
   let tickTimer = null;
   let clockSkew = 0; // server time minus our time
   let autoConfirm = pref('autoConfirm', false);
+  let singleTap = pref('singleTap', false); // tap a checker to move it by the chosen die
   let turnMoves = [[], []]; // moves made this turn per player, for the game log
   let resignSheet = null;
   let lastTick = null; // the last timer second that ticked
@@ -310,6 +311,7 @@ export function sessionScreen(app, code, go) {
       canDouble: !!game && canDouble(g, me),
       canUndo: g.played.length > 0,
       canConfirm: !!game && canConfirm(g),
+      singleTap,
       rolled,
       overlay: overlay(),
     });
@@ -621,6 +623,21 @@ export function sessionScreen(app, code, go) {
       },
       'Auto-confirm moves',
     );
+    const tapOpt = h(
+      'button',
+      {
+        class: 'keep',
+        role: 'menuitemcheckbox',
+        'aria-checked': String(singleTap),
+        onclick: () => {
+          singleTap = !singleTap;
+          setPref('singleTap', singleTap);
+          tapOpt.setAttribute('aria-checked', String(singleTap));
+          if (state) show();
+        },
+      },
+      'Single-tap moves',
+    );
     const snd = h(
       'button',
       {
@@ -637,6 +654,7 @@ export function sessionScreen(app, code, go) {
     return [
       h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
       auto,
+      tapOpt,
       snd,
       h('button', { role: 'menuitem', onclick: () => diceSoundSheet() }, 'Dice sound…'),
       h('button', { role: 'menuitem', onclick: () => go('/') }, 'Home'),
