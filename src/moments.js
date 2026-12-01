@@ -26,18 +26,32 @@ function longestRun(pos, p) {
  * score(p) when p's score went up, close() }.
  */
 export function createMoments({ me, game, board, chips }) {
-  let hits = 0; // hits by the player on turn this turn (a second one is a combo)
+  let turnNo = 0; // counts turns, so a moment scheduled in one turn knows if the turn has moved on
+  let celebrated = new Set(); // 'prime' and points made this turn, celebrated once even after an undo
   let lastRun = null; // your longest run of points, to spot a new prime
   const later = (ms, fn) => (ms > 0 ? setTimeout(fn, ms) : fn());
   const wrap = () => board.closest('.board-wrap') ?? board;
   const cell = (pt) => board.querySelector(`[data-pt="${pt}"]`) ?? board;
   const tray = (mine) => board.querySelector(`.tray.${mine ? 'bottom' : 'top'}`) ?? board;
 
-  /** A hit at page point (x, y): `mine` when you did the hitting; `seat` the hitter. */
-  function hit(x, y, mine, seat) {
+  /**
+   * The hits in the moves played so far this turn, as the game stands now: undone moves aren't
+   * counted, so hit, undo, hit again is one hit, not a double.
+   */
+  const hitsNow = () => {
+    const g = game();
+    return g?.phase === 'moving' ? g.played.filter((m) => m.hit).length : 0;
+  };
+
+  /**
+   * A hit at page point (x, y): `mine` when you did the hitting; `seat` the hitter. `turn` is the
+   * turn it happened in: if that turn is still on and the hit has been taken back since, it's skipped.
+   */
+  function hit(x, y, mine, seat, turn = turnNo) {
+    const hits = hitsNow();
+    if (turn === turnNo && hits === 0) return; // undone before it landed
     const c = fx.seatColor(seat);
     if (mine) {
-      hits++;
       fx.sparks(x, y, { colors: [c, '#ffffff', fx.color('--yellow')], count: 46, speed: 340, size: 18 });
       fx.ring(x, y, { color: c, r1: 110, width: 8 });
       fx.ring(x, y, { color: '#ffffff', r1: 60, width: 4, life: 0.35 });
@@ -48,7 +62,7 @@ export function createMoments({ me, game, board, chips }) {
       fx.shake(wrap(), hits >= 2 ? 9 : 6);
       fx.flash(c, 0.16);
       fx.buzz([15, 30, 45]);
-      sound.hit(true, { combo: hits - 1 });
+      sound.hit(true, { combo: Math.max(0, hits - 1) });
     } else {
       fx.sparks(x, y, { colors: [c, '#ffffff'], count: 18, speed: 200, size: 12 });
       fx.ring(x, y, { color: c, r1: 60, width: 5 });
@@ -57,6 +71,20 @@ export function createMoments({ me, game, board, chips }) {
       sound.hit(false);
     }
   }
+
+  /**
+   * Whether the dice just rolled can be played at all: doubles the player can't move with (stuck
+   * on the bar, say) aren't celebrated, and neither is a tie in the opening roll (it's rolled again).
+   */
+  const playable = (dice) => {
+    const g = game();
+    return (
+      g?.phase === 'moving' &&
+      g.dice?.[0] === dice[0] &&
+      g.dice?.[1] === dice[1] &&
+      g.plays.some((play) => play.length > 0)
+    );
+  };
 
   /** Doubles thrown, coming to rest at page point (x, y). */
   function doubles(value, mine, x, y) {
@@ -98,9 +126,11 @@ export function createMoments({ me, game, board, chips }) {
   const onFx = (ev) => {
     const d = ev.detail;
     if (d.board !== board || !game()) return;
-    if (d.kind === 'hit') later(d.at, () => hit(d.x, d.y, d.seat !== me(), 1 - d.seat));
-    else if (d.kind === 'off') later(d.at, () => bornOff(d.x, d.y, d.seat));
-    else if (d.kind === 'dice' && d.values.length === 2 && d.values[0] === d.values[1])
+    if (d.kind === 'hit') {
+      const turn = turnNo;
+      later(d.at, () => hit(d.x, d.y, d.seat !== me(), 1 - d.seat, turn));
+    } else if (d.kind === 'off') later(d.at, () => bornOff(d.x, d.y, d.seat));
+    else if (d.kind === 'dice' && d.values.length === 2 && d.values[0] === d.values[1] && playable(d.values))
       later(d.at, () => doubles(d.values[0], d.mine, d.x, d.y));
   };
   window.addEventListener('radgammon:fx', onFx);
@@ -112,7 +142,8 @@ export function createMoments({ me, game, board, chips }) {
     switch (e.type) {
       case 'turn':
       case 'first-turn':
-        hits = 0;
+        turnNo++;
+        celebrated = new Set();
         if (e.player === you && !events.some((x) => x.type === 'skip' && x.player === you)) {
           fx.pop(chips[you].el, 'fx-turn');
           if (e.type === 'first-turn') {
@@ -122,7 +153,7 @@ export function createMoments({ me, game, board, chips }) {
         }
         return;
       case 'roll':
-        if (!has3d() && e.dice[0] === e.dice[1]) {
+        if (!has3d() && e.dice[0] === e.dice[1] && playable(e.dice)) {
           const side = e.player === you ? 'right' : 'left'; // your dice are on the right half
           const [x, y] = fx.centre(board.querySelector(`.mid.${side} .dicetray`) ?? board);
           doubles(e.dice[0], e.player === you, x, y);
@@ -145,7 +176,8 @@ export function createMoments({ me, game, board, chips }) {
         if (!mine || !g) return;
         // Making a point in your home board, and a new prime (six points in a row).
         const run = longestRun(g.pos, you);
-        if (run >= 6 && (lastRun ?? run) < 6) {
+        if (run >= 6 && (lastRun ?? run) < 6 && !celebrated.has('prime')) {
+          celebrated.add('prime');
           later(250, () => {
             const [x, y] = fx.centre(board);
             fx.word('PRIME!', x, y, { size: 44, color: fx.seatColor(you) });
@@ -154,7 +186,8 @@ export function createMoments({ me, game, board, chips }) {
             fx.buzz([30, 30, 60]);
             sound.prime();
           });
-        } else if (m.to >= 1 && m.to <= 6 && g.pos[you][m.to] === 2) {
+        } else if (m.to >= 1 && m.to <= 6 && g.pos[you][m.to] === 2 && !celebrated.has(m.to)) {
+          celebrated.add(m.to);
           later(250, () => {
             const [x, y] = fx.centre(cell(m.to));
             fx.ring(x, y, { color: fx.seatColor(you), r1: 45, width: 4, life: 0.45 });
@@ -165,6 +198,10 @@ export function createMoments({ me, game, board, chips }) {
         lastRun = run;
         return;
       }
+      case 'undo':
+        // Taken back: follow the position (a prime or point remade this turn isn't celebrated twice).
+        if (e.player === you && g) lastRun = longestRun(g.pos, you);
+        return;
       case 'skip':
         if (e.player !== you) {
           const [x, y] = fx.centre(board);
@@ -191,7 +228,8 @@ export function createMoments({ me, game, board, chips }) {
         return;
       }
       case 'new-game':
-        hits = 0;
+        turnNo++;
+        celebrated = new Set();
         lastRun = null;
         return;
       default:
@@ -220,7 +258,8 @@ export function createMoments({ me, game, board, chips }) {
     score,
     /** On (re)connecting: start from the game as it is (no prime fanfare for an old prime). */
     reset(g) {
-      hits = 0;
+      turnNo++;
+      celebrated = new Set();
       lastRun = g ? longestRun(g.pos, me()) : null;
     },
     close: () => window.removeEventListener('radgammon:fx', onFx),

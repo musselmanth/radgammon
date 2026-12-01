@@ -108,6 +108,10 @@ This file records what was decided and why, and tracks the build phases. Update 
   With 3D, hits, bear-offs and doubles fire when the checker lands or the dice stop (scene3d.js
   sends 'radgammon:fx'); without it, from the game events. Reduced motion: fewer particles, no
   shake, flash, rings or fireworks.
+  Undo-aware: the hit combo counts the hits in the moves still played this turn (hit, undo, hit
+  again is one "HIT!"), a hit taken back before it lands isn't shown, and a prime or point remade
+  after an undo isn't celebrated twice in a turn. Doubles the player can't move with (and opening
+  ties) aren't celebrated.
 
 **Chat and reactions**
 
