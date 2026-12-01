@@ -83,6 +83,13 @@ export function createDie() {
           : opts,
       );
     },
+    /** Whether the page point (x, y) is on the die: the 3D one where it landed, else the flat one. */
+    hit(x, y) {
+      if (el.hidden) return false;
+      if (die3d) return die3d.hit(x, y);
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    },
     /** The 3D die once 3D is on (for another die to slide in from). */
     get die3d() {
       return die3d;

@@ -279,21 +279,6 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     buttons.right.replaceChildren();
     if (v.canDouble) buttons.right.append(button(`Double`, 'double', onDouble));
     if (v.canRoll) buttons.right.append(button('Roll', 'roll primary', onRoll));
-    if (v.canMove && v.singleTap) {
-      // Which die single-tap moves use: tap the other to use it first.
-      const values = [...new Set(legalNext(g).map((m) => m.die))].sort((a, b) => b - a);
-      if (values.length > 1) {
-        for (const d of values) {
-          const b = button(String(d), `diepick${d === activeDie ? ' on' : ''}`, () => {
-            activeDie = d;
-            render();
-          });
-          b.setAttribute('aria-label', `Move by ${d}`);
-          b.setAttribute('aria-pressed', String(d === activeDie));
-          buttons.left.append(b);
-        }
-      }
-    }
     if (v.canMove) {
       const undo = button('↶', 'undo', onUndo, v.canUndo);
       undo.title = 'Undo';
@@ -345,10 +330,29 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     render();
   }
 
+  /**
+   * Single-tap: a tap on one of your dice (where it landed) makes it the die moves use. Returns
+   * whether the tap was on a die that could be chosen.
+   */
+  function pickDie(x, y) {
+    if (!view?.singleTap || !view.canMove) return false;
+    const i = trays.right.dice.findIndex((d) => d.hit(x, y)); // your dice are on the right half
+    if (i < 0) return false;
+    const d = view.game.dice[i];
+    if (!legalNext(view.game).some((m) => m.die === d)) return false;
+    if (d !== activeDie) {
+      activeDie = d;
+      sound.pick();
+      render();
+    }
+    return true;
+  }
+
   el.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || e.target.closest('button, .overlay > *')) return;
     press?.ghost?.remove(); // a press that ended off the board never got its pointerup
     press = null;
+    if (pickDie(e.clientX, e.clientY)) return;
     const pt = ptAt(e.clientX, e.clientY);
     if (pt === null) return;
     press = { pt, x: e.clientX, y: e.clientY, drag: false, ghost: null, id: e.pointerId };

@@ -72,3 +72,22 @@ describe('sync', () => {
     expect(prettySyncCode('K7Q4MX2P')).toBe('K7Q4 MX2P');
   });
 });
+
+describe('ended sessions', () => {
+  it('keeps the over and ended flags', () => {
+    const s = { token: 't', seat: 0, at: 5 };
+    const d = cleanSync({
+      sessions: { ABCDEF: { ...s, over: true }, GHJKLM: { ...s, ended: true, over: 'x' } },
+    });
+    expect(d.sessions.ABCDEF.over).toBe(true);
+    expect(d.sessions.GHJKLM).toEqual({ ...s, opponent: null, score: null, ended: true });
+  });
+});
+
+describe('the colour theme setting', () => {
+  it('syncs as a short id, not as on/off', () => {
+    const m = cleanSync({ prefs: { theme: { value: 'sunset', at: 3 }, sound: { value: 'sunset' } } });
+    expect(m.prefs).toEqual({ theme: { value: 'sunset', at: 3 } });
+    expect(cleanSync({ prefs: { theme: { value: true } } }).prefs).toEqual({});
+  });
+});

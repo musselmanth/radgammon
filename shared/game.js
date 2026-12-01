@@ -1,6 +1,6 @@
 /*
  * One game of backgammon as a state machine: the opening roll, turns, the doubling cube, resigning,
- * and the automatic play used when a turn timer runs out. Pure functions on plain JSON objects, so
+ * and the automatic play used when a turn timer runs out (and the forfeit after too many). Pure functions on plain JSON objects, so
  * the server can store a game and send it to both clients as-is.
  *
  * Phases:
@@ -24,6 +24,7 @@ import {
   playsAfter,
   sameMove,
   gameResult,
+  standing,
   other,
   CHECKERS,
   OFF,
@@ -279,6 +280,22 @@ export function timeout(game, p, rng = Math.random) {
     if (g.phase === 'moving') step({ type: 'confirm' });
   }
   return { game: g, events };
+}
+
+/**
+ * Player p forfeits the game (their timer ran out too many times in a row): the opponent wins
+ * what the board shows right now (see rules.standing), at most a gammon, times the cube. A
+ * pending double isn't counted. Returns { game, events }.
+ */
+export function forfeit(game, p) {
+  const g = structuredClone(game);
+  if (g.phase === 'over') return { game: g, events: [] };
+  const winner = other(p);
+  const s = standing(g.pos, winner);
+  const { kind, multiplier } = s.kind === 'backgammon' ? { kind: 'gammon', multiplier: 2 } : s;
+  finish(g, winner, 'forfeit', multiplier);
+  g.result.forfeitAs = kind;
+  return { game: g, events: [{ type: 'forfeit', player: p, result: g.result }] };
 }
 
 /** Checkers borne off by player p. */

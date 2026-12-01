@@ -1,11 +1,41 @@
 // The Settings sheet, from the home page's gear button and the game's ⋯ menu: the play settings
-// (animated on/off switches) and syncing across your devices with a code (sync.js).
+// (animated on/off switches), the colour theme (themes.js) and syncing across your devices with a
+// code (sync.js).
 // Changing a setting announces 'radgammon:settings', so an open game picks it up.
 import { h, sheet, ask } from './dom.js';
 import { pref, setPref } from './store.js';
 import { soundOn, setSound } from './sound.js';
 import { syncState, syncNow, startSync, joinSync, stopSync, onSyncChange } from './sync.js';
 import { prettySyncCode, parseSyncCode } from '../shared/sync.js';
+import { THEMES, themeId, setTheme } from './themes.js';
+
+/** The colour theme picker: a swatch per theme (its two seat colours on its background). */
+function themePicker() {
+  const list = h('div', { class: 'themes', role: 'radiogroup', 'aria-label': 'Colour theme' });
+  const draw = () =>
+    list.replaceChildren(
+      ...Object.entries(THEMES).map(([id, t]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'theme',
+            role: 'radio',
+            'aria-checked': String(id === themeId()),
+            style: `--t-bg: ${t.bg[1]}; --t-hot: ${t.checkers[0].glow}; --t-cool: ${t.checkers[1].glow}; --t-body0: ${t.checkers[0].body}; --t-body1: ${t.checkers[1].body}`,
+            onclick: () => {
+              setTheme(id);
+              draw();
+            },
+          },
+          h('span', { class: 'swatch', 'aria-hidden': 'true' }, h('i', {}), h('i', {})),
+          h('span', { class: 'tname' }, t.name),
+        ),
+      ),
+    );
+  draw();
+  return list;
+}
 
 /** An on/off setting with an animated switch: `get()` reads it, `set(v)` changes it. */
 function toggle(label, about, get, set) {
@@ -51,6 +81,7 @@ export function openSettings() {
     ),
     toggle('Sound', null, soundOn, setSound),
   );
+  const looks = themePicker();
 
   const syncBox = h('div', { class: 'sync' });
   const status = h('p', { class: 'note sync-status', role: 'status' });
@@ -167,7 +198,16 @@ export function openSettings() {
   syncNow(); // freshen up while it's open
   sheet(
     'Settings',
-    h('div', { class: 'settings' }, h('h3', {}, 'Play'), play, h('h3', {}, 'Sync across devices'), syncBox),
+    h(
+      'div',
+      { class: 'settings' },
+      h('h3', {}, 'Play'),
+      play,
+      h('h3', {}, 'Colours'),
+      looks,
+      h('h3', {}, 'Sync across devices'),
+      syncBox,
+    ),
     { onClose: stop },
   );
 }

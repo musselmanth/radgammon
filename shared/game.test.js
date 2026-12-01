@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newGame, apply, timeout, canDouble, legalNext, canConfirm, RuleError } from './game.js';
+import { newGame, apply, timeout, forfeit, canDouble, legalNext, canConfirm, RuleError } from './game.js';
 import { newSeries, recordGame, streak } from './series.js';
 import { CHECKERS, OFF } from './rules.js';
 
@@ -225,5 +225,24 @@ describe('series', () => {
     let s = newSeries({ mode: 'match', matchLength: 3, crawford: false });
     s = recordGame(s, { winner: 0, kind: 'gammon', cube: 1, points: 2 }).series;
     expect(s.nextIsCrawford).toBe(false);
+  });
+});
+
+describe('forfeit', () => {
+  it('scores by where the loser stands, at most a gammon, times the cube', () => {
+    let g = newGame();
+    g.phase = 'start';
+    g.turn = 0;
+    g.cube = { value: 2, owner: 1 };
+    let r = forfeit(g, 0);
+    expect(r.game.result).toMatchObject({ winner: 1, kind: 'forfeit', forfeitAs: 'gammon', points: 4 });
+    expect(r.events).toEqual([{ type: 'forfeit', player: 0, result: r.game.result }]);
+    // Out of the opponent's home board and nothing borne off: a gammon. One off: a single.
+    g.pos[0] = g.pos[0].map(() => 0);
+    g.pos[0][6] = 15;
+    expect(forfeit(g, 0).game.result.forfeitAs).toBe('gammon');
+    g.pos[0][6] = 14;
+    g.pos[0][0] = 1;
+    expect(forfeit(g, 0).game.result).toMatchObject({ forfeitAs: 'single', points: 2 });
   });
 });

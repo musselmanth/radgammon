@@ -13,7 +13,15 @@ import { keepAwake, installWay } from './pwa.js';
 import { fullscreenButton } from './fullscreen.js';
 import { openSettings } from './settings.js';
 import { installSheet } from './install.js';
-import { cleanName, restoreGame, REACTIONS, TIMER_OPTIONS } from '../shared/protocol.js';
+import {
+  cleanName,
+  restoreGame,
+  REACTIONS,
+  TIMER_OPTIONS,
+  TIMEOUTS_TO_FORFEIT,
+  REPLAY_ROLL_MS,
+  REPLAY_MOVE_MS,
+} from '../shared/protocol.js';
 import { MATCH_LENGTHS } from '../shared/series.js';
 import { apply, newGame, canDouble, canConfirm, legalNext } from '../shared/game.js';
 import { pipCount } from '../shared/rules.js';
@@ -33,6 +41,11 @@ export function sessionScreen(app, code, go) {
   let lastTick = null; // the last timer second that ticked
   let replaying = false; // filling the game log from history (no slide-in)
   let tickDeadline = null; // the countdown it belongs to
+  let timedOut = null; // while replaying a turn the timer played: whose it was (controls are off)
+  let inbox = Promise.resolve(); // server states, handled one after another (replays take time)
+  let generation = 0; // bumped on (re)connecting, to stop a replay that's under way
+  let previewing = false; // showing the table to someone not seated yet, behind the name prompt
+  let joinSheet = null; // that name prompt
 
   const name = (p) => state?.seats[p]?.name ?? `Player ${p + 1}`;
   const you = (p) => (p === state?.you ? 'You' : name(p));
@@ -44,6 +57,15 @@ export function sessionScreen(app, code, go) {
     'button',
     { class: 'iconbtn resignbtn', 'aria-label': 'Resign', title: 'Resign', onclick: () => resign() },
     icon('flag'),
+  );
+  // Pause (only with a turn timer): asks the other player; pressed again, withdraws the request.
+  const pauseBtn = h(
+    'button',
+    {
+      class: 'iconbtn pausebtn',
+      onclick: () => conn.send({ type: 'pause', what: state?.pause ? 'cancel' : 'ask' }),
+    },
+    icon('pause'),
   );
   const scoreBtn = h(
     'button',
@@ -105,6 +127,7 @@ export function sessionScreen(app, code, go) {
         codeBtn,
         conn_,
         h('span', { class: 'spacer' }),
+        pauseBtn,
         resignBtn,
         scoreBtn,
         menuBtn,
@@ -117,8 +140,28 @@ export function sessionScreen(app, code, go) {
     drawer.el, // chat and game log: under the board in portrait, between the players in landscape
   );
   const holder = h('div', { class: 'session-msg' }); // seat picking / not found, before the table
+  // Until the server answers: say so (never a blank page), and offer a way out if it takes long.
+  const waiting = h('div', { class: 'card' }, h('p', {}, `Connecting to ${code}…`));
+  holder.append(waiting);
+  const slow = setTimeout(() => {
+    if (!waiting.isConnected) return;
+    waiting.append(
+      h('p', { class: 'note' }, 'This is taking a while. Check your connection, or try again.'),
+      h(
+        'div',
+        { class: 'obtns' },
+        h('button', { class: 'primary', onclick: () => location.reload() }, 'Try again'),
+        h('button', { onclick: () => go('/') }, 'Home'),
+      ),
+    );
+  }, 8000);
   app.replaceChildren(holder);
   document.body.classList.add('playing');
+  // The chat box's text is under 16px, which makes iPhones zoom in on it when tapped: the game
+  // screen is laid out to fit, so stop that zoom while it's open (restored on leaving).
+  const viewport = document.querySelector('meta[name="viewport"]');
+  const viewportWas = viewport?.content;
+  viewport?.setAttribute('content', `${viewportWas}, maximum-scale=1`);
   keepAwake(true); // no screen sleep mid-game
 
   /** One player's chip: name, connection dot, score, pips, clock and a slot for reaction bubbles. */
@@ -155,6 +198,7 @@ export function sessionScreen(app, code, go) {
    * undo, confirm) so the board responds instantly; the server's answer replaces it.
    */
   function act(action, local = false) {
+    if (timedOut !== null) return; // a timed-out turn is being replayed
     if (local) {
       try {
         game = apply(game, state.you, action).game;
@@ -177,8 +221,12 @@ export function sessionScreen(app, code, go) {
       }
     },
     onMessage: (msg) => {
-      if (msg.type === 'seats') pickSeat(msg.seats);
+      if (msg.type === 'seats') pickSeat(msg.seats, msg.preview);
       else if (msg.type === 'welcome') {
+        previewing = false;
+        joinSheet?.done();
+        generation++; // the full state replaces any replay under way
+        timedOut = null;
         saveSession(code, { token: msg.token, seat: msg.seat });
         pending.clear();
         if (!table.isConnected) app.replaceChildren(table);
@@ -191,20 +239,18 @@ export function sessionScreen(app, code, go) {
         for (const e of msg.log ?? []) logEvent(e);
         replaying = false;
       } else if (msg.type === 'state') {
-        if (msg.ack !== undefined) pending.delete(msg.ack);
-        show(msg.state, msg.events);
-        for (const e of msg.events) {
-          logEvent(e);
-          eventSound(e, msg.events);
-        }
+        const gen = generation;
+        inbox = inbox.then(() => gen === generation && receive(msg, gen)).catch(console.error);
       } else if (msg.type === 'chat') {
         drawer.addChat(msg.message);
         if (msg.message.seat !== state?.you) sound.chatPop();
       } else if (msg.type === 'reaction') {
         bubble(msg.seat, msg.emoji);
         sound.reactPop();
+      } else if (msg.type === 'ended-view') {
+        endedView(msg.state);
       } else if (msg.type === 'ended') {
-        // The session was ended (by the other player, or by you on another device): back home.
+        // A session nobody else had joined was ended (by you on another device): it's gone, go home.
         forgetSession(code);
         const notice =
           msg.seat === state?.you
@@ -226,7 +272,8 @@ export function sessionScreen(app, code, go) {
             ),
           );
           app.replaceChildren(holder);
-        } else if (!state) holder.append(h('p', { class: 'error', role: 'alert' }, msg.message));
+        } else if (joinSheet) joinSheet.fail(msg.message);
+        else if (!state) holder.append(h('p', { class: 'error', role: 'alert' }, msg.message));
         else {
           toast(msg.message);
           if (msg.ack !== undefined) {
@@ -239,37 +286,108 @@ export function sessionScreen(app, code, go) {
   });
 
   /**
+   * An ended session, for someone without a seat in it (came by the link or the code): who played,
+   * the final score, and the scoreboard. `st` is the session from seat 0's side, `you` null.
+   */
+  function endedView(st) {
+    state = null;
+    app.replaceChildren(holder);
+    const [a, b] = st.seats.map((x, i) => x?.name ?? `Player ${i + 1}`);
+    const p = st.series.points;
+    const by = st.ended ? st.seats[st.ended.by]?.name : null;
+    holder.replaceChildren(
+      h(
+        'div',
+        { class: 'card' },
+        h('h2', {}, 'This session has ended'),
+        h('p', {}, `${a} ${p[0]}–${p[1]} ${b}`),
+        by ? h('p', { class: 'note' }, `${by} ended it, so it can't be played any more.`) : null,
+        h(
+          'div',
+          { class: 'obtns' },
+          h('button', { class: 'primary', onclick: () => openScoreboard({ ...st, you: 0 }) }, 'Scoreboard'),
+          h('button', { onclick: () => go('/') }, 'Back home'),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * The "your name" prompt for someone invited to play `host`, in a sheet over the table: Join
+   * takes the free seat `seat`. Closing it goes home.
+   */
+  function askName(seat, host, saved) {
+    const input = h('input', { maxlength: 20, autocomplete: 'nickname', value: saved ?? '' });
+    const error = h('p', { class: 'error', role: 'alert' });
+    const submit = h('button', { type: 'submit', class: 'primary' }, 'Join');
+    let done = false; // closed because we joined (or the seat went), not by the player
+    const form = h(
+      'form',
+      {
+        class: 'sheetform',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const n = cleanName(input.value);
+          if (!n) return input.focus();
+          saveName(n);
+          error.textContent = '';
+          submit.disabled = true; // until the server welcomes us (or refuses)
+          conn.send({ type: 'join', seat, name: n });
+        },
+      },
+      h('p', { class: 'note' }, `${host} invited you to a game of backgammon.`),
+      h('label', {}, 'Your name ', input),
+      error,
+      submit,
+    );
+    const s = sheet(`Play ${host}`, form, {
+      cls: 'small',
+      onClose: () => {
+        joinSheet = null;
+        if (!done) go('/');
+      },
+    });
+    joinSheet = {
+      /** Close it: joined, or the seat isn't free any more. */
+      done() {
+        done = true;
+        s.close();
+      },
+      /** The server refused the join: say why and let them try again. */
+      fail(text) {
+        error.textContent = text;
+        submit.disabled = false;
+      },
+    };
+    input.focus();
+  }
+
+  /**
    * Not seated yet: join the empty seat (straight away when we came from the home Join form, which
    * asked for the name), or pick which disconnected player you are.
    */
-  function pickSeat(seats) {
+  function pickSeat(seats, preview) {
     state = null;
-    app.replaceChildren(holder);
     const empty = seats.findIndex((s) => !s.name);
     const saved = cleanName(savedName());
     if (empty >= 0 && saved && history.state?.join)
       return conn.send({ type: 'join', seat: empty, name: saved });
-    if (empty >= 0) {
-      const input = h('input', { maxlength: 20, autocomplete: 'nickname', value: saved ?? '' });
-      return holder.replaceChildren(
-        h(
-          'form',
-          {
-            class: 'card',
-            onsubmit: (e) => {
-              e.preventDefault();
-              const n = cleanName(input.value);
-              if (!n) return input.focus();
-              saveName(n);
-              conn.send({ type: 'join', seat: empty, name: n });
-            },
-          },
-          h('h2', {}, `Play ${seats[1 - empty].name}`),
-          h('label', {}, 'Your name ', input),
-          h('button', { class: 'primary' }, 'Join'),
-        ),
-      );
+    if (empty >= 0 && (preview || previewing)) {
+      // The table as it'll be (the inviter's name, the board), with the name prompt over it.
+      // (Later seat updates come without a preview: keep the one we have.)
+      if (!table.isConnected) app.replaceChildren(table);
+      previewing = true;
+      if (preview) show(preview);
+      if (!joinSheet) askName(empty, seats[1 - empty].name, saved);
+      return;
     }
+    if (previewing) {
+      // Someone else took the free seat meanwhile: drop the prompt and the preview.
+      previewing = false;
+      joinSheet?.done();
+    }
+    app.replaceChildren(holder);
+    if (empty >= 0) return askName(empty, seats[1 - empty].name, saved); // (an older server: no preview)
     const free = seats.map((s, i) => ({ ...s, i })).filter((s) => !s.connected);
     holder.replaceChildren(
       h(
@@ -293,6 +411,71 @@ export function sessionScreen(app, code, go) {
     );
   }
 
+  /** A new state from the server, with the events that led to it. */
+  async function receive(msg, gen) {
+    if (msg.ack !== undefined) pending.delete(msg.ack);
+    if (msg.events.some((e) => e.type === 'timeout')) await replay(msg, gen);
+    if (gen !== generation) return;
+    timedOut = null;
+    show(
+      msg.state,
+      msg.events.filter((e) => e.replayed !== gen),
+    );
+    for (const e of msg.events) {
+      if (e.replayed === gen) continue;
+      logEvent(e);
+      eventSound(e, msg.events);
+    }
+  }
+
+  /**
+   * A turn the timer played (shared/game.js timeout) arrives as one state; show it step by step
+   * like a turn played by hand: the dice roll, then each move. The events are re-applied with the
+   * shared rules to the game we had, rolling the dice the server rolled. Replayed events are
+   * marked so receive() doesn't log or sound them again. Gives up quietly (the final state is
+   * shown anyway) if they don't fit our game.
+   */
+  async function replay(msg, gen) {
+    const before = state;
+    if (!before?.game) return;
+    const t = msg.events.find((e) => e.type === 'timeout');
+    timedOut = t.player ?? null; // old servers sent { players } for the opening roll
+    pending.clear(); // anything we sent after the time ran out is refused
+    if (t.player === before.you && t.count === TIMEOUTS_TO_FORFEIT - 1)
+      toast(`Time ran out ${t.count} times in a row. Once more and you forfeit the game.`);
+    let g = restoreGame(before.game);
+    const fixed = (values) => {
+      let i = 0;
+      return () => (values[i++] - 1) / 6 + 0.01;
+    };
+    // Show the game after event e (logged and sounded as it happens), then hold it for ms.
+    const frame = async (e, ms) => {
+      e.replayed = gen;
+      state = { ...before, game: g, clock: { deadline: null, on: null } };
+      show(state, [e]);
+      logEvent(e);
+      eventSound(e, msg.events);
+      await new Promise((r) => setTimeout(r, ms));
+      return gen === generation;
+    };
+    if (!(await frame(t, 0))) return;
+    for (const e of msg.events) {
+      const step = (action, dice) => (g = apply(g, e.player, action, dice && fixed(dice)).game);
+      try {
+        if (e.type === 'opening-roll') step({ type: 'roll' }, [e.die]);
+        else if (e.type === 'roll') step({ type: 'roll' }, e.dice);
+        else if (e.type === 'move') step({ type: 'move', ...e.move });
+        else if (e.type === 'take') step({ type: 'take' });
+        else if (e.type === 'resign-rejected') step({ type: 'reject-resign' });
+        else continue;
+      } catch {
+        return; // our game didn't match the server's: just show where it ended up
+      }
+      const ms = e.type === 'move' ? REPLAY_MOVE_MS : e.type.endsWith('roll') ? REPLAY_ROLL_MS : 0;
+      if (!(await frame(e, ms))) return;
+    }
+  }
+
   // ---- Drawing ----
 
   /** Show the session: `st` is a new state from the server (default: redraw the current one). */
@@ -305,10 +488,12 @@ export function sessionScreen(app, code, go) {
     const me = st.you;
     const opp = 1 - me;
     const series = st.series;
-    saveSession(code, {
-      opponent: st.seats[opp]?.name ?? null,
-      score: st.seats[opp] ? `${series.points[me]}–${series.points[opp]}` : null,
-    });
+    if (!previewing)
+      saveSession(code, {
+        opponent: st.seats[opp]?.name ?? null,
+        score: st.seats[opp] ? `${series.points[me]}–${series.points[opp]}` : null,
+        ...(st.ended ? { over: true } : {}), // listed under Ended sessions from now on
+      });
 
     // Opponent first: matches the board (their side at the top) in the landscape sidebar.
     players.replaceChildren(chips[opp].el, chips[me].el);
@@ -322,29 +507,40 @@ export function sessionScreen(app, code, go) {
       c.el.classList.toggle('me', p === me);
       c.dot.className = `dot${seat?.connected ? ' on' : ''}`;
       c.dot.title = seat?.connected ? 'Connected' : 'Not connected';
-      c.name.textContent = seat ? seat.name : 'Waiting…';
+      c.name.textContent = seat ? seat.name : previewing && p === me ? '' : 'Waiting…'; // (you) follows
       c.score.textContent = String(series.points[p]);
       c.score.title = series.mode === 'match' ? `Match to ${series.matchLength}` : 'Points';
       c.pips.textContent = game ? `${pipCount(game.pos, p)} pips` : '';
     }
     status.textContent = statusText();
-    for (const p of [0, 1]) chips[p].react.hidden = p !== me;
+    for (const p of [0, 1]) chips[p].react.hidden = p !== me || previewing;
     const gm = game;
-    resignBtn.hidden = !(gm && gm.phase !== 'over' && gm.phase !== 'doubled' && !gm.resign);
+    const paused = !!st.pause?.paused;
+    const over = !!st.ended; // the session has ended: look, don't play
+    resignBtn.hidden =
+      !(gm && gm.phase !== 'over' && gm.phase !== 'doubled' && !gm.resign) || paused || over || previewing;
+    // The pause button: ask for a pause, or (lit) withdraw the one you asked for.
+    const askedByMe = st.pause?.asked === me;
+    pauseBtn.hidden = over || !(gm && gm.phase !== 'over' && st.options.timer && (!st.pause || askedByMe));
+    pauseBtn.classList.toggle('on', askedByMe);
+    pauseBtn.title = askedByMe ? 'Withdraw the pause request' : 'Ask to pause';
+    pauseBtn.setAttribute('aria-label', pauseBtn.title);
 
     const g = game ?? restoreGame(newGame());
     const rolled = events.filter((e) => e.type === 'roll' || e.type === 'opening-roll').map((e) => e.player);
+    // No controls while paused, or while a timed-out turn is replayed.
+    const live = !!game && timedOut === null && !paused && !over && !previewing;
     board.render({
       game: g,
       me,
-      canMove: !!game && g.phase === 'moving' && g.turn === me,
+      canMove: live && g.phase === 'moving' && g.turn === me,
       canRoll:
-        !!game &&
+        live &&
         ((g.phase === 'opening' && g.opening[me] === null) ||
           (g.phase === 'start' && g.turn === me && !g.resign)),
-      canDouble: !!game && canDouble(g, me),
-      canUndo: g.played.length > 0,
-      canConfirm: !!game && canConfirm(g),
+      canDouble: live && canDouble(g, me),
+      canUndo: live && g.played.length > 0,
+      canConfirm: live && canConfirm(g),
       singleTap: pref('singleTap', false), // tap a checker to move it by the chosen die
       rolled,
       overlay: overlay(),
@@ -357,6 +553,7 @@ export function sessionScreen(app, code, go) {
   /** The line under the players saying what's happening. */
   function statusText() {
     const g = game;
+    if (previewing) return `Join ${name(1 - state.you)}'s game`;
     if (!g) return 'Waiting for your opponent to join';
     const me = state.you;
     const series = state.series;
@@ -365,7 +562,12 @@ export function sessionScreen(app, code, go) {
       g.crawford ? 'Crawford game' : null,
     ].filter(Boolean);
     let s;
-    if (g.phase === 'over') s = 'Game over';
+    const pz = state.pause;
+    if (state.ended) s = 'Session ended';
+    else if (timedOut !== null) s = `${timedOut === me ? 'Your' : `${name(timedOut)}'s`} time ran out`;
+    else if (pz?.paused) s = 'Paused';
+    else if (pz?.asked === me) s = `Asked ${name(1 - me)} to pause`;
+    else if (g.phase === 'over') s = 'Game over';
     else if (g.resign) s = `${you(g.resign.from)} offered to resign`;
     else if (g.phase === 'opening')
       s =
@@ -383,6 +585,7 @@ export function sessionScreen(app, code, go) {
 
   /** The prompt over the middle of the board, if any: invite, double, resignation, game over. */
   function overlay() {
+    if (previewing) return null; // the name prompt is up
     const g = game;
     const me = state.you;
     const card = (cls, ...children) => h('div', { class: `ocard ${cls}` }, children);
@@ -401,7 +604,30 @@ export function sessionScreen(app, code, go) {
         ),
       );
     }
+    if (state.ended) return endedCard();
     if (g.phase === 'over') return resultCard(g);
+    const pz = state.pause;
+    if (pz?.paused) {
+      const them = name(1 - me);
+      if (pz.ready[me])
+        return card(
+          'wait',
+          h('h2', {}, 'Paused'),
+          h('p', { class: 'note' }, `Waiting for ${them} to resume…`),
+        );
+      return card(
+        'ask',
+        h('h2', {}, 'Paused'),
+        h(
+          'p',
+          { class: 'note' },
+          pz.ready[1 - me]
+            ? `${them} is ready to carry on.`
+            : 'The clock resumes once you both press Resume.',
+        ),
+        buttons(btn('Resume', () => conn.send({ type: 'pause', what: 'resume' }), 'primary')),
+      );
+    }
     const v = g.cube.value;
     if (g.phase === 'doubled') {
       if (g.turn === me)
@@ -443,7 +669,37 @@ export function sessionScreen(app, code, go) {
         ),
       );
     }
+    if (pz && pz.asked === 1 - me)
+      return card(
+        'ask',
+        h('h2', {}, `${name(1 - me)} asks to pause`),
+        h('p', { class: 'note' }, 'The clock stops until you both resume.'),
+        buttons(
+          btn('Pause', () => conn.send({ type: 'pause', what: 'agree' }), 'primary'),
+          btn('Keep playing', () => conn.send({ type: 'pause', what: 'decline' })),
+        ),
+      );
     return null;
+  }
+
+  /** The card over the board once the session has ended: who ended it, the score, the scoreboard. */
+  function endedCard() {
+    const me = state.you;
+    const p = state.series.points;
+    const by = state.ended.by;
+    return h(
+      'div',
+      { class: 'ocard ended' },
+      h('h2', {}, 'Session ended'),
+      h('p', {}, `You ${p[me]}–${p[1 - me]} ${name(1 - me)}`),
+      h('p', { class: 'note' }, by === me ? 'You ended this session.' : `${name(by)} ended this session.`),
+      h(
+        'div',
+        { class: 'obtns' },
+        h('button', { class: 'primary', onclick: () => openScoreboard(state) }, 'Scoreboard'),
+        h('button', { onclick: () => go('/') }, 'Home'),
+      ),
+    );
   }
 
   /** The end-of-game card: who won and how much, the match result, and the rematch button. */
@@ -457,7 +713,9 @@ export function sessionScreen(app, code, go) {
         ? 'Double dropped'
         : r.kind === 'resign'
           ? `Resigned (${r.resignedAs})`
-          : KINDS[r.kind];
+          : r.kind === 'forfeit'
+            ? `Out of time (${r.forfeitAs})`
+            : KINDS[r.kind];
     const mw = state.lastMatchWinner;
     const lastMatch = series.matches?.at(-1);
     const matchLine =
@@ -592,6 +850,18 @@ export function sessionScreen(app, code, go) {
     clearInterval(tickTimer);
     const { deadline, on } = state.clock;
     if (deadline !== tickDeadline) [tickDeadline, lastTick] = [deadline, null]; // a new countdown
+    const fmt = (left) => `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    const pz = state.pause;
+    if (pz?.paused) {
+      // Paused: the time left stands still in the chip of whoever it was running for.
+      for (const p of [0, 1]) {
+        const c = chips[p].clock;
+        const show = pz.clockLeft !== null && on === p;
+        c.textContent = show ? `${fmt(Math.ceil(pz.clockLeft / 1000))} ⏸` : '';
+        c.classList.remove('urgent');
+      }
+      return;
+    }
     const update = () => {
       for (const p of [0, 1]) {
         const c = chips[p].clock;
@@ -601,7 +871,7 @@ export function sessionScreen(app, code, go) {
           continue;
         }
         const left = Math.max(0, Math.ceil((deadline - (Date.now() + clockSkew)) / 1000));
-        c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        c.textContent = fmt(left);
         c.classList.toggle('urgent', left <= 10);
         // Your last ten seconds tick (once a second, sharper for the last three).
         if (p === state.you && left <= 10 && left > 0 && left !== lastTick) {
@@ -719,8 +989,12 @@ export function sessionScreen(app, code, go) {
         return resultSound(events);
       case 'win':
       case 'resign-accepted':
+      case 'forfeit':
         return resultSound(events);
       case 'resign-offer':
+      case 'pause-asked':
+      case 'resume-ready':
+      case 'session-ended':
         if (e.player !== me) sound.chatPop();
         return;
       case 'ready':
@@ -770,7 +1044,18 @@ export function sessionScreen(app, code, go) {
       case 'pass':
         return drawer.addLog(`${n(e.player)} can't move`, !replaying);
       case 'timeout':
-        return drawer.addLog('Time ran out', !replaying);
+        return drawer.addLog(
+          e.player === undefined ? 'Time ran out' : `${n(e.player)}'s time ran out`,
+          !replaying,
+        );
+      case 'forfeit': {
+        const w = e.result.winner;
+        turnMoves = [[], []];
+        return drawer.addLog(
+          `${n(e.player)} ran out of time ${TIMEOUTS_TO_FORFEIT} times: ${n(w)} wins ${e.result.points}`,
+          !replaying,
+        );
+      }
       case 'double':
         return drawer.addLog(`${n(e.player)} doubles to ${e.value}`, !replaying);
       case 'take':
@@ -781,6 +1066,18 @@ export function sessionScreen(app, code, go) {
         return drawer.addLog(`${n(e.player)} offers to resign`, !replaying);
       case 'resign-rejected':
         return drawer.addLog(`${n(e.player)} plays on`, !replaying);
+      case 'pause-asked':
+        return drawer.addLog(`${n(e.player)} asks to pause`, !replaying);
+      case 'pause-declined':
+        return drawer.addLog(`${n(e.player)} keeps playing`, !replaying);
+      case 'pause-cancelled':
+        return drawer.addLog(`${n(e.player)} withdraws the pause`, !replaying);
+      case 'paused':
+        return drawer.addLog('Paused', !replaying);
+      case 'resumed':
+        return drawer.addLog('Resumed', !replaying);
+      case 'session-ended':
+        return drawer.addLog(`${n(e.player)} ended the session`, !replaying);
       case 'win':
       case 'resign-accepted': {
         const w = e.result.winner;
@@ -804,9 +1101,11 @@ export function sessionScreen(app, code, go) {
       window.removeEventListener('radgammon:settings', resettle);
       window.removeEventListener('radgammon:synced', resettle);
       clearInterval(tickTimer);
+      clearTimeout(slow);
       conn.close();
       document.querySelector('.popover')?._close();
       document.body.classList.remove('playing');
+      if (viewportWas) viewport.setAttribute('content', viewportWas);
       keepAwake(false);
     },
   };

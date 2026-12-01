@@ -176,6 +176,15 @@ export function isCompletePlay(plays, played) {
  */
 export function gameResult(pos, winner) {
   if (pos[winner][OFF] < CHECKERS) return null;
+  return standing(pos, winner);
+}
+
+/**
+ * How the game would score if `winner` won it with the board as it is now (whether or not they've
+ * borne off): single, gammon or backgammon, by where the loser's checkers are. Used for a player
+ * who forfeits by running out of time.
+ */
+export function standing(pos, winner) {
   const loser = pos[other(winner)];
   if (loser[OFF] > 0) return { kind: 'single', multiplier: 1 };
   // The winner's home board (their points 1..6) is the loser's points 19..24.

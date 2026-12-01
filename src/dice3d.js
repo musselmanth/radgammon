@@ -178,7 +178,8 @@ function simulateOnce(n, arena, dir, checkers) {
   // One throw, as from a cup or a hand: the dice leave together, heading the same way and
   // tumbling forward over the same axis at about the same rate, each a little different.
   const speed = rand(7, 9.5); // gentle: they stop around the middle of the half
-  const drift = rand(-1.5, 1.5); // the throw's sideways angle, shared
+  // The throw's sideways angle, shared; kept small when the dice must stay in the middle band.
+  const drift = arena.band ? rand(-0.3, 0.3) : rand(-1.5, 1.5);
   const spin = rand(24, 32); // forward tumble, radians per second: several turns over the board
   const bodies = [];
   for (let i = 0; i < n; i++) {
@@ -192,11 +193,15 @@ function simulateOnce(n, arena, dir, checkers) {
       sleepTimeLimit: 0.05,
     });
     // Let go just inside the roller's edge, in the air, tumbling, thrown across the board.
+    // With a band, the dice go side by side along it (one behind the other); else across.
     const edge = dir > 0 ? arena.x1 : arena.x0;
-    const midY = (arena.y0 + arena.y1) / 2;
+    const zone = arena.band ?? arena;
+    const midY = (zone.y0 + zone.y1) / 2;
+    const ahead = arena.band ? 1.25 : 0.5;
+    const apart = arena.band ? 0.1 : 0.95;
     b.position.set(
-      edge - dir * (rand(1.6, 1.9) + (i ? 0.5 : 0)), // well inside the frame; the second a little ahead
-      midY + (n > 1 ? (i ? 0.95 : -0.95) : 0) + rand(-0.2, 0.2),
+      edge - dir * (rand(1.6, 1.9) + (i ? ahead : 0)), // well inside the frame; the second ahead
+      midY + (n > 1 ? (i ? apart : -apart) : 0) + rand(-0.15, 0.15),
       rand(2.6, 3.4), // dropped from well above the board
     );
     b.quaternion.setFromEuler(rand(0, 6.3), rand(0, 6.3), rand(0, 6.3));
@@ -300,17 +305,20 @@ function simulateOnce(n, arena, dir, checkers) {
 export function throwDice(values, arena, dir, checkers = []) {
   let sim = null;
   let best = null;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 24; attempt++) {
     sim = simulateOnce(values.length, arena, dir, checkers);
     const flat = sim.tracks.every((t) => topSide(lastQuat(t)).flat > 0.985 && t.pos[t.pos.length - 1] < 0.6);
     // Keep the dice off the frame: no wall hits, and never within a die-width of a wall.
     const room = Math.min(...sim.tracks.map((t) => clearance(t, arena)));
     const clear = room >= 1 && sim.tracks.every((t) => !t.events.some((e) => e.kind === 'wall'));
-    if (flat && clear) {
+    // And within the middle band the whole way, off the points (bandRoom >= 0: fully inside).
+    const bandRoom = arena.band ? Math.min(...sim.tracks.map((t) => bandClearance(t, arena.band))) : 0;
+    if (flat && clear && bandRoom >= 0) {
       best = sim;
       break;
     }
-    if (flat && (!best || room > best.room)) best = Object.assign(sim, { room });
+    const score = Math.min(bandRoom, room);
+    if (flat && (!best || score > best.score)) best = Object.assign(sim, { score });
   }
   sim = best ?? sim;
   sim.tracks.forEach((t, i) => {
@@ -331,6 +339,13 @@ function clearance(t, a) {
     const y = t.pos[k + 1];
     room = Math.min(room, x - a.x0, a.x1 - x, y - a.y0, a.y1 - y);
   }
+  return room - 0.5;
+}
+
+/** How far a track stays inside the band's top and bottom, in die-lengths (negative: it pokes out). */
+function bandClearance(t, band) {
+  let room = Infinity;
+  for (let k = 1; k < t.pos.length; k += 3) room = Math.min(room, t.pos[k] - band.y0, band.y1 - t.pos[k]);
   return room - 0.5;
 }
 

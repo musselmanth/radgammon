@@ -1,10 +1,10 @@
-// Installing as an app: the home page's install section (at the bottom) and the install sheet
-// (from the game menu). What it says depends on the
+// Installing as an app: the install sheet (from the home page's Install button and the game
+// menu). What it says depends on the
 // device (pwa.js installWay): an Install now link that opens the browser's install dialog on
 // Android, Windows and desktop Chrome/Edge, or the steps for iPhone/iPad, Mac Safari and others.
 // Nothing shows once it's installed.
 import { h, icon, sheet } from './dom.js';
-import { installWay, promptInstall, onInstallChange } from './pwa.js';
+import { installWay, promptInstall } from './pwa.js';
 
 /** A link that opens the browser's install dialog (or, if it isn't offering one right now, `fallback`). */
 function installLink(done, fallback) {
@@ -87,18 +87,4 @@ export function installSheet() {
       steps(way, () => s.close()),
     ),
   );
-}
-
-/** The home page's install section (hidden on devices where it's already installed). */
-export function installCard() {
-  const card = h('section', { class: 'card install' });
-  /** Fill it in for this device, or hide it. */
-  function draw() {
-    const way = installWay();
-    card.hidden = !way;
-    if (way) card.replaceChildren(head(), ...steps(way, draw));
-  }
-  onInstallChange(draw);
-  draw();
-  return card;
 }

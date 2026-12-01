@@ -9,6 +9,9 @@ import {
   logEvents,
   LOG_KEEP,
   tick,
+  pause,
+  endSession,
+  endedView,
   nextAlarm,
   isExpired,
   chat,
@@ -31,6 +34,8 @@ import {
   stripGame,
   restoreGame,
   CODE_RE,
+  REPLAY_ROLL_MS,
+  REPLAY_MOVE_MS,
 } from '../shared/protocol.js';
 
 /** An rng that produces the given dice values in order. */
@@ -254,17 +259,28 @@ describe('turn timer', () => {
     expect(nextAlarm(s)).toBe(T0 + EXPIRE_MS);
   });
 
-  it('runs out on the opening roll: rolls for whoever has not', () => {
+  it("doesn't start until someone makes the opening roll, then runs for the other player", () => {
     let s = seated({ timer: 30 });
-    expect(s.clock.deadline).toBe(T0 + 30_000);
-    expect(clockOn(s.game)).toBe(null);
+    expect(s.clock.deadline).toBe(null);
+    expect(nextAlarm(s)).toBe(T0 + EXPIRE_MS);
+    expect(tick(s, { now: T0 + 60_000, rng: diceRng(2) }).session).toBe(s);
     s = act(s, 0, { type: 'roll' }, { now: T0 + 5000, rng: diceRng(6) }).session;
-    expect(s.clock.deadline).toBe(T0 + 5000 + 30_000); // waiting on something new: fresh clock
+    expect(clockOn(s.game)).toBe(1);
+    expect(s.clock.deadline).toBe(T0 + 5000 + 30_000);
     expect(tick(s, { now: T0 + 30_000, rng: diceRng(2) }).session).toBe(s); // not due yet
     const r = tick(s, { now: T0 + 35_000, rng: diceRng(2) });
-    expect(r.events[0]).toEqual({ type: 'timeout', players: [0, 1] });
+    expect(r.events[0]).toEqual({ type: 'timeout', player: 1, count: 1 });
     expect(r.session.game.phase).toBe('moving');
     expect(r.session.game.turn).toBe(0);
+    // Ann's clock starts after the replay of Bob's roll.
+    expect(r.session.clock.deadline).toBe(T0 + 35_000 + REPLAY_ROLL_MS + 30_000);
+  });
+
+  it('after an opening tie the clock waits for a roll again', () => {
+    let s = seated({ timer: 30 });
+    s = act(s, 0, { type: 'roll' }, { now: T0, rng: diceRng(3) }).session;
+    s = act(s, 1, { type: 'roll' }, { now: T0, rng: diceRng(3) }).session;
+    expect(s.clock.deadline).toBe(null);
   });
 
   it('runs out mid-turn: finishes the move, confirms, and the next player gets a fresh clock', () => {
@@ -277,7 +293,8 @@ describe('turn timer', () => {
     expect(r.events).toContainEqual({ type: 'turn', player: 1 });
     expect(r.session.game.phase).toBe('start');
     expect(r.session.game.turn).toBe(1);
-    expect(r.session.clock.deadline).toBe(T0 + 120_000);
+    // The next clock starts once clients have replayed the timer's move.
+    expect(r.session.clock.deadline).toBe(T0 + 120_000 + REPLAY_MOVE_MS);
     // Kept the move already made: the timeout only added one move, with the other die.
     const added = r.events.filter((e) => e.type === 'move');
     expect(added).toHaveLength(1);
@@ -364,5 +381,102 @@ describe('expiry', () => {
     s = chat(s, 0, 'still here', { now: T0 + 1000 }).session;
     expect(isExpired(s, T0 + EXPIRE_MS)).toBe(false);
     expect(isExpired(s, T0 + 1000 + EXPIRE_MS)).toBe(true);
+  });
+});
+
+describe('forfeit after timeouts in a row', () => {
+  /** Let the clock run out once (at its deadline). */
+  const expire = (s) => tick(s, { now: s.clock.deadline, rng: diceRng(3, 2) });
+
+  it('the third timeout in a row forfeits, scored by the board as it stands', () => {
+    let s = opened(seated({ timer: 30 }), 6, 1);
+    let r = expire(s); // Ann's first turn
+    expect(r.session.timeouts).toEqual([1, 0]);
+    s = act(
+      r.session,
+      1,
+      { type: 'roll' },
+      { now: r.session.clock.deadline - 1000, rng: diceRng(5, 4) },
+    ).session;
+    s = expire(s).session; // Bob runs out mid-turn
+    expect(s.timeouts).toEqual([1, 1]);
+    s = expire(s).session; // Ann again
+    expect(s.timeouts).toEqual([2, 1]);
+    s = expire(s).session; // Bob again
+    r = expire(s); // Ann's third in a row
+    expect(r.events[0]).toEqual({ type: 'timeout', player: 0, count: 3 });
+    expect(r.events[1].type).toBe('forfeit');
+    const g = r.session.game;
+    expect(g.phase).toBe('over');
+    // Ann still has checkers in Bob's home board, but a forfeit is at most a gammon.
+    expect(g.result).toMatchObject({ winner: 1, kind: 'forfeit', forfeitAs: 'gammon', points: 2 });
+    expect(r.session.series.points).toEqual([0, 2]);
+  });
+
+  it('acting resets the count', () => {
+    let s = opened(seated({ timer: 30 }), 6, 1);
+    s = expire(s).session; // Ann
+    s = expire(s).session; // Bob
+    s = act(s, 0, { type: 'roll' }, { now: s.clock.deadline - 1000, rng: diceRng(3, 2) }).session;
+    expect(s.timeouts).toEqual([0, 1]);
+  });
+});
+
+describe('pausing', () => {
+  const at = (now) => ({ now });
+
+  it('needs a timer', () => {
+    expect(() => pause(opened(seated(), 6, 1), 0, 'ask', at(T0))).toThrow(SessionError);
+  });
+
+  it('pauses once the other player agrees, and resumes when both are ready, with the time left', () => {
+    let s = opened(seated({ timer: 60 }), 6, 1); // Ann's clock: deadline T0 + 60 s
+    s = pause(s, 0, 'ask', at(T0 + 10_000)).session;
+    expect(() => pause(s, 0, 'agree', at(T0 + 10_000))).toThrow(SessionError); // not your own
+    expect(s.clock.deadline).toBe(T0 + 60_000); // still running while asked
+    s = pause(s, 1, 'agree', at(T0 + 20_000)).session;
+    expect(s.pause).toMatchObject({ paused: true, clockLeft: 40_000 });
+    expect(s.clock.deadline).toBe(null);
+    expect(tick(s, { now: T0 + 999_000, rng: Math.random }).session).toBe(s); // nothing runs out
+    expect(() => act(s, 0, { type: 'move', from: 13, to: 7, die: 6 }, { now: T0, rng: Math.random })).toThrow(
+      SessionError,
+    );
+    s = pause(s, 1, 'resume', at(T0 + 500_000)).session;
+    expect(s.pause.paused).toBe(true); // Ann hasn't said yet
+    const r = pause(s, 0, 'resume', at(T0 + 600_000));
+    expect(r.events.at(-1)).toEqual({ type: 'resumed' });
+    expect(r.session.pause).toBe(null);
+    expect(r.session.clock.deadline).toBe(T0 + 640_000);
+  });
+
+  it('can be declined or withdrawn', () => {
+    let s = opened(seated({ timer: 30 }), 6, 1);
+    s = pause(s, 0, 'ask', at(T0)).session;
+    expect(pause(s, 1, 'decline', at(T0)).session.pause).toBe(null);
+    expect(() => pause(s, 1, 'cancel', at(T0))).toThrow(SessionError);
+    expect(pause(s, 0, 'cancel', at(T0)).session.pause).toBe(null);
+  });
+});
+
+describe('ending a session', () => {
+  it('keeps it read-only: nothing can be played, the clock stops, the view says who ended it', () => {
+    let s = opened(seated({ timer: 30 }), 6, 1);
+    const r = endSession(s, 1, { now: T0 + 1000 });
+    s = r.session;
+    expect(r.events).toEqual([{ type: 'session-ended', player: 1 }]);
+    expect(s.clock.deadline).toBe(null);
+    expect(nextAlarm(s)).toBe(T0 + 1000 + EXPIRE_MS);
+    const o = { now: T0 + 2000, rng: Math.random };
+    expect(() => act(s, 0, { type: 'move', from: 13, to: 7, die: 6 }, o)).toThrow(SessionError);
+    expect(() => chat(s, 0, 'hi', o)).toThrow(SessionError);
+    expect(() => join(s, { seat: 1, name: 'Eve', token: 't', connected: NONE, now: T0 })).toThrow(
+      SessionError,
+    );
+    expect(tick(s, { now: T0 + 999_000, rng: Math.random }).session).toBe(s);
+    expect(viewFor(s, 0, NONE, T0).ended).toEqual({ by: 1, at: T0 + 1000 });
+    const v = endedView(s, NONE, T0);
+    expect(v.you).toBe(null);
+    expect(v.series.points).toEqual([0, 0]);
+    expect(endSession(s, 0, { now: T0 }).session).toBe(s); // already ended
   });
 });

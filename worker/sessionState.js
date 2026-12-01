@@ -1,17 +1,25 @@
 /*
  * One session between two players, as pure functions on a plain JSON object: seats and tokens,
- * joining and reconnecting, game actions, the turn timer, auto-passing rolls with no moves, scoring
- * across games, dice statistics and chat. The Session Durable Object (worker/index.js) only stores
- * this object, routes WebSocket messages to these functions and sets alarms; that keeps the
- * session rules testable without a Worker runtime.
+ * joining and reconnecting, game actions, the turn timer and pausing it, auto-passing rolls with
+ * no moves, scoring across games, dice statistics and chat. The Session Durable Object
+ * (worker/index.js) only stores this object, routes WebSocket messages to these functions and sets
+ * alarms; that keeps the session rules testable without a Worker runtime.
  *
  * Functions that change the session take it plus `now` (ms) and return a new copy; they throw a
  * SessionError (or a RuleError from shared/game.js) for anything not allowed.
  */
-import { newGame, apply, timeout, RuleError } from '../shared/game.js';
+import { newGame, apply, timeout, forfeit, RuleError } from '../shared/game.js';
 import { other } from '../shared/rules.js';
 import { newSeries, recordGame, changeFormat } from '../shared/series.js';
-import { cleanName, cleanChat, cleanOptions, stripGame, REACTIONS } from '../shared/protocol.js';
+import {
+  cleanName,
+  cleanChat,
+  cleanOptions,
+  stripGame,
+  replayMs,
+  REACTIONS,
+  TIMEOUTS_TO_FORFEIT,
+} from '../shared/protocol.js';
 
 export class SessionError extends Error {}
 export { RuleError };
@@ -52,12 +60,35 @@ export function createSession({ code, name, options, token, now }) {
     ready: [false, false], // after a game: who has pressed Next game / Rematch
     proposal: null, // after a match: the host's format for the rematch (game options), once chosen
     clock: { key: null, deadline: null }, // turn timer; key says what we're waiting on
+    timeouts: [0, 0], // each player's timers run out in a row (reset when they act)
+    pause: null, // { asked: seat } while a pause is asked for, { paused: true, ... } while paused
     autoPassAt: null,
     dice: [newDiceStats(), newDiceStats()],
     chat: [],
     chatSeq: 0,
     rate: { chat: [[], []], react: [[], []] },
   };
+}
+
+/** Refuse anything that would change a session that has ended (it's kept to look back at). */
+function notEnded(s) {
+  if (s.ended) fail('This session has ended');
+}
+
+/**
+ * Seat `seat` ends the session for both players. It's kept, read-only, so both can still see the
+ * board and the scoreboard (nothing can be played, the clock stops). Returns { session, events }.
+ * (A session nobody joined is deleted instead; worker/index.js does that.)
+ */
+export function endSession(session, seat, { now }) {
+  if (session.ended) return { session, events: [] };
+  const s = structuredClone(session);
+  s.ended = { by: seat, at: now };
+  s.clock = { key: null, deadline: null };
+  s.autoPassAt = null;
+  s.pause = null;
+  s.lastActive = now;
+  return { session: s, events: [{ type: 'session-ended', player: seat }] };
 }
 
 /** The seat (0 or 1) a token belongs to, or null. */
@@ -78,6 +109,7 @@ export function seatsInfo(s, connected) {
  * browser's token stops working. Starts the first game once both seats are filled.
  */
 export function join(session, { seat, name, token, connected, now }) {
+  notEnded(session);
   const s = structuredClone(session);
   if (seat !== 0 && seat !== 1) fail('Pick a seat');
   const cur = s.seats[seat];
@@ -104,6 +136,7 @@ function startGame(s, now) {
   s.lastMatchWinner = null;
   s.ready = [false, false];
   s.proposal = null;
+  s.pause = null;
   s.clock = { key: null, deadline: null };
   updateClock(s, now);
 }
@@ -131,11 +164,17 @@ export function logEvents(session, events) {
   return { ...session, log: log.slice(-LOG_KEEP) };
 }
 
-/** Who the timer is running for: the player who has to act, or null when both do (opening roll). */
+/**
+ * Who the timer is running for: the player who has to act. On the opening roll it doesn't run
+ * until one player has rolled, then it runs for the other (null before that).
+ */
 export function clockOn(g) {
   if (!g || g.phase === 'over') return null;
   if (g.resign) return other(g.resign.from);
-  if (g.phase === 'opening') return null;
+  if (g.phase === 'opening') {
+    const waiting = [0, 1].filter((p) => g.opening[p] === null);
+    return waiting.length === 1 ? waiting[0] : null;
+  }
   if (g.phase === 'doubled') return other(g.turn);
   return g.turn;
 }
@@ -143,18 +182,22 @@ export function clockOn(g) {
 /** A key describing what the game is waiting on; the timer restarts whenever it changes. */
 function clockKey(g) {
   if (!g || g.phase === 'over') return null;
+  if (clockOn(g) === null) return null; // the opening roll before anyone has rolled: no clock
   return JSON.stringify([g.phase, g.turn, g.opening, g.resign && g.resign.from]);
 }
 
 /** Whether the player on turn rolled and has no legal move (the turn passes by itself). */
 const noMoves = (g) => g && g.phase === 'moving' && g.plays.length === 1 && g.plays[0].length === 0;
 
-/** Restart the turn timer if the game is now waiting on something new, and schedule auto-passes. */
-function updateClock(s, now) {
+/**
+ * Restart the turn timer if the game is now waiting on something new, and schedule auto-passes.
+ * `extraMs` delays a new clock's start (while clients replay a turn the timer played).
+ */
+function updateClock(s, now, extraMs = 0) {
   const key = clockKey(s.game);
   if (key !== s.clock.key) {
     const t = s.options.timer;
-    s.clock = { key, deadline: key && t ? now + t * 1000 : null };
+    s.clock = { key, deadline: key && t ? now + extraMs + t * 1000 : null };
   }
   s.autoPassAt = noMoves(s.game) ? (s.autoPassAt ?? now + AUTO_PASS_MS) : null;
 }
@@ -163,7 +206,7 @@ function updateClock(s, now) {
  * After the game changed: count dice, add a finished game to the series (once), restart the
  * timer if needed. Works in place on s.
  */
-function afterGameChange(s, events, now) {
+function afterGameChange(s, events, now, extraMs = 0) {
   for (const e of events) {
     if (e.type !== 'roll') continue;
     const d = s.dice[e.player];
@@ -173,6 +216,7 @@ function afterGameChange(s, events, now) {
     d.faces[e.dice[0] - 1]++;
     d.faces[e.dice[1] - 1]++;
   }
+  if (s.game.phase === 'over') s.pause = null; // a pause asked for goes with the game
   if (s.game.phase === 'over' && !s.recorded) {
     const r = recordGame(s.series, s.game.result, now);
     s.series = r.series;
@@ -180,17 +224,20 @@ function afterGameChange(s, events, now) {
     s.lastMatchWinner = r.matchWinner;
     if (r.matchWinner !== null) events.push({ type: 'match-won', player: r.matchWinner });
   }
-  updateClock(s, now);
+  updateClock(s, now, extraMs);
 }
 
 /** A game action by `seat` (see shared/game.js apply). Returns { session, events }. */
 export function act(session, seat, action, { now, rng }) {
+  notEnded(session);
   if (!session.game) fail('Waiting for the other player to join');
   if (!action || typeof action.type !== 'string') fail('Bad action');
+  if (session.pause?.paused) fail('The game is paused');
   const s = structuredClone(session);
   const r = apply(s.game, seat, action, rng);
   s.game = r.game;
   s.lastActive = now;
+  (s.timeouts ??= [0, 0])[seat] = 0; // they're here: their run of timeouts is over
   const events = r.events;
   afterGameChange(s, events, now);
   return { session: s, events };
@@ -204,6 +251,7 @@ export function act(session, seat, action, { now, rng }) {
  * other player has accepted that. Returns { session, events }.
  */
 export function ready(session, seat, { options, now }) {
+  notEnded(session);
   if (!session.game || session.game.phase !== 'over') fail('The game is still going');
   const s = structuredClone(session);
   s.ready ??= [false, false]; // sessions from before this existed
@@ -214,6 +262,7 @@ export function ready(session, seat, { options, now }) {
     s.ready[1 - seat] = false; // the guest accepts this format, even if they asked first
   }
   s.ready[seat] = true;
+  (s.timeouts ??= [0, 0])[seat] = 0;
   const events = [{ type: 'ready', player: seat }];
   if (s.ready[0] && s.ready[1] && (!rematch || s.proposal)) {
     if (rematch) {
@@ -228,26 +277,28 @@ export function ready(session, seat, { options, now }) {
 
 /**
  * Handle anything that's due: the turn timer running out (see shared/game.js timeout) and rolls
- * with no legal moves passing. Returns { session, events }; the session is unchanged when nothing
- * was due.
+ * with no legal moves passing. A player whose timer runs out TIMEOUTS_TO_FORFEIT times in a row
+ * forfeits the game instead (shared/game.js forfeit). Returns { session, events }; the session is
+ * unchanged when nothing was due.
  */
 export function tick(session, { now, rng }) {
   const g0 = session.game;
   const timeUp = session.clock.deadline !== null && now >= session.clock.deadline;
   const passDue = session.autoPassAt !== null && now >= session.autoPassAt;
-  if (!g0 || g0.phase === 'over' || (!timeUp && !passDue)) return { session, events: [] };
+  if (!g0 || g0.phase === 'over' || session.ended || (!timeUp && !passDue)) return { session, events: [] };
 
   const s = structuredClone(session);
   const events = [];
+  let extraMs = 0;
   if (timeUp) {
-    const on = clockOn(g0);
-    const players = on === null ? [0, 1] : [on];
-    for (const p of players) {
-      const r = timeout(s.game, p, rng);
-      s.game = r.game;
-      events.push(...r.events);
-    }
-    events.unshift({ type: 'timeout', players });
+    const p = clockOn(g0);
+    s.timeouts ??= [0, 0];
+    s.timeouts[p]++;
+    events.push({ type: 'timeout', player: p, count: s.timeouts[p] });
+    const r = s.timeouts[p] >= TIMEOUTS_TO_FORFEIT ? forfeit(s.game, p) : timeout(s.game, p, rng);
+    s.game = r.game;
+    events.push(...r.events);
+    extraMs = replayMs(r.events);
     // The timer is up for what we were waiting on; make sure a new wait gets a fresh clock even if
     // timeout() left the game waiting on the same thing (it can't today, but don't loop forever).
     s.clock = { key: null, deadline: null };
@@ -257,7 +308,74 @@ export function tick(session, { now, rng }) {
     s.game = r.game;
     events.push({ type: 'pass', player: passer }, ...r.events);
   }
-  afterGameChange(s, events, now);
+  afterGameChange(s, events, now, extraMs);
+  return { session: s, events };
+}
+
+/**
+ * Pausing a game with a turn timer, which both players must agree to. `what`:
+ *   'ask'     ask to pause (the clock keeps running until the other player agrees)
+ *   'cancel'  withdraw your own request
+ *   'agree' / 'decline'   answer the other player's request; agreeing pauses straight away
+ *   'resume'  while paused: you're ready to carry on; play resumes once both are
+ * While paused the clock is stopped (its time left is kept) and no game actions are allowed.
+ * Returns { session, events }.
+ */
+export function pause(session, seat, what, { now }) {
+  notEnded(session);
+  const g = session.game;
+  if (!g || g.phase === 'over') fail('There is no game to pause');
+  if (!session.options.timer) fail('There is no timer to pause');
+  const s = structuredClone(session);
+  const p = s.pause ?? null;
+  const asked = p && !p.paused ? p.asked : null;
+  s.lastActive = now;
+  (s.timeouts ??= [0, 0])[seat] = 0; // they're here
+  const left = (t) => (t === null ? null : Math.max(0, t - now));
+  const events = [];
+  switch (what) {
+    case 'ask':
+      if (p) fail(p.paused ? 'The game is already paused' : 'A pause has already been asked for');
+      s.pause = { asked: seat };
+      events.push({ type: 'pause-asked', player: seat });
+      break;
+    case 'cancel':
+      if (asked !== seat) fail('No pause to withdraw');
+      s.pause = null;
+      events.push({ type: 'pause-cancelled', player: seat });
+      break;
+    case 'decline':
+      if (asked === null || asked === seat) fail('No pause to answer');
+      s.pause = null;
+      events.push({ type: 'pause-declined', player: seat });
+      break;
+    case 'agree':
+      if (asked === null || asked === seat) fail('No pause to answer');
+      s.pause = {
+        paused: true,
+        ready: [false, false],
+        clockLeft: left(s.clock.deadline),
+        passLeft: left(s.autoPassAt),
+      };
+      s.clock.deadline = null;
+      s.autoPassAt = null;
+      events.push({ type: 'paused', player: seat });
+      break;
+    case 'resume':
+      if (!p?.paused) fail('The game is not paused');
+      if (p.ready[seat]) fail('Waiting for the other player');
+      p.ready[seat] = true;
+      events.push({ type: 'resume-ready', player: seat });
+      if (p.ready[0] && p.ready[1]) {
+        s.clock.deadline = p.clockLeft === null ? null : now + p.clockLeft;
+        s.autoPassAt = p.passLeft === null ? null : now + p.passLeft;
+        s.pause = null;
+        events.push({ type: 'resumed' });
+      }
+      break;
+    default:
+      fail('Bad pause');
+  }
   return { session: s, events };
 }
 
@@ -284,6 +402,7 @@ function rateLimit(times, limit, now, msg) {
 
 /** A chat message from `seat`. Returns { session, message }. */
 export function chat(session, seat, text, { now }) {
+  notEnded(session);
   const t = cleanChat(text);
   if (!t) fail('Empty message');
   const s = structuredClone(session);
@@ -301,6 +420,14 @@ export function react(session, seat, emoji, { now }) {
   const s = structuredClone(session);
   rateLimit(s.rate.react[seat], REACT_RATE, now, 'Slow down a little');
   return s;
+}
+
+/**
+ * An ended session as someone without a seat sees it (they came by the link or the code): the
+ * board, the names and the scoreboard, from seat 0's side, with `you` null.
+ */
+export function endedView(s, connected, now) {
+  return { ...viewFor(s, 0, connected, now), you: null };
 }
 
 /**
@@ -323,6 +450,8 @@ export function viewFor(s, seat, connected, now) {
     host: HOST,
     dice: s.dice,
     clock: { deadline: s.clock.deadline, on: clockOn(s.game) },
+    pause: s.pause ?? null,
+    ended: s.ended ?? null, // { by, at } once a player has ended the session
     autoPassAt: s.autoPassAt,
     now,
   };

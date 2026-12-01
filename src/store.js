@@ -2,7 +2,7 @@
 // player's name and settings, in localStorage. Every access is guarded: storage can be missing or
 // blocked. Changes are timestamped and announced, so sync.js can keep them the same across the
 // player's devices (syncSnapshot / applySync).
-import { SYNC_PREFS } from '../shared/sync.js';
+import { SYNC_PREFS, prefValue } from '../shared/sync.js';
 
 const KEY = 'radgammon.sessions';
 const NAME_KEY = 'radgammon.name';
@@ -35,16 +35,29 @@ function write(key, value) {
   }
 }
 
-/** All saved sessions, most recently played first: [{ code, token, seat, opponent, score, at }]. */
-export function savedSessions() {
+/*
+ * A saved session: { token, seat, opponent, score, at, over, ended }. `over`: a player ended it
+ * and it's kept on the server to look back at (listed under Ended sessions). `ended`: it's gone
+ * (deleted, expired, or removed from the list) and is hidden; kept only so syncing removes it
+ * from the player's other devices too.
+ */
+
+/** Saved sessions with `keep(s)`, most recently played first: [{ code, ...details }]. */
+function listSessions(keep) {
   const all = read(KEY, {});
   return Object.entries(all)
-    .filter(([, s]) => !s.ended)
+    .filter(([, s]) => !s.ended && keep(s))
     .map(([code, s]) => ({ code, ...s }))
     .sort((a, b) => b.at - a.at);
 }
 
-/** The saved session for a code, or null (also once it has ended). */
+/** The sessions still being played. */
+export const savedSessions = () => listSessions((s) => !s.over);
+
+/** The sessions a player has ended (still there to look back at). */
+export const endedSessions = () => listSessions((s) => s.over);
+
+/** The saved session for a code (also an ended one, to look back at), or null once it's gone. */
 export const savedSession = (code) => {
   const s = read(KEY, {})[code];
   return s && !s.ended ? s : null;
@@ -62,7 +75,7 @@ export function saveSession(code, details) {
   changed();
 }
 
-/** Forget a session (e.g. it no longer exists on the server). */
+/** Forget a session (it no longer exists on the server, or the player removed it from the list). */
 export function forgetSession(code) {
   const all = read(KEY, {});
   if (!all[code] || all[code].ended) return;
@@ -101,7 +114,7 @@ export function syncSnapshot() {
   const prefs = {};
   for (const k of SYNC_PREFS) {
     const v = pref(k, undefined);
-    if (typeof v === 'boolean') prefs[k] = { value: v, at: m.prefAt?.[k] ?? 0 };
+    if (prefValue(k, v)) prefs[k] = { value: v, at: m.prefAt?.[k] ?? 0 };
   }
   return { name: name ? { value: name, at: m.nameAt } : null, prefs, sessions: read(KEY, {}) };
 }
