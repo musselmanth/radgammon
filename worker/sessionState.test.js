@@ -22,6 +22,7 @@ import {
   clockOn,
   SessionError,
   AUTO_PASS_MS,
+  AUTO_DONE_MS,
   EXPIRE_MS,
   CHAT_KEEP,
 } from './sessionState.js';
@@ -36,6 +37,7 @@ import {
   CODE_RE,
   REPLAY_ROLL_MS,
   REPLAY_MOVE_MS,
+  FORCED_MOVE_MS,
 } from '../shared/protocol.js';
 
 /** An rng that produces the given dice values in order. */
@@ -478,5 +480,34 @@ describe('ending a session', () => {
     expect(v.you).toBe(null);
     expect(v.series.points).toEqual([0, 0]);
     expect(endSession(s, 0, { now: T0 }).session).toBe(s); // already ended
+  });
+});
+
+describe('a turn with no choices', () => {
+  it('ends by itself once clients have shown the forced moves', () => {
+    let s = opened(seated(), 6, 1);
+    // Ann (seat 0) has two on the bar; Bob blocks every entry point but her 20 (a 5).
+    const side = (o) => Object.assign(new Array(26).fill(0), o);
+    s = {
+      ...s,
+      game: {
+        ...s.game,
+        phase: 'start',
+        turn: 0,
+        dice: null,
+        plays: null,
+        played: [],
+        auto: [],
+        pos: [side({ 25: 2, 6: 13 }), side({ 6: 2, 4: 2, 3: 2, 2: 2, 1: 2, 13: 5 })],
+      },
+    };
+    const r = act(s, 0, { type: 'roll' }, { now: T0, rng: diceRng(5, 3) });
+    expect(r.events.filter((e) => e.forced)).toHaveLength(1); // only one can enter, with the 5
+    const due = T0 + REPLAY_ROLL_MS + FORCED_MOVE_MS + AUTO_DONE_MS;
+    expect(r.session.autoPassAt).toBe(due);
+    expect(tick(r.session, { now: due - 1, rng: Math.random }).session).toBe(r.session);
+    const t = tick(r.session, { now: due, rng: Math.random });
+    expect(t.events.map((e) => e.type)).toEqual(['turn']); // not 'pass': she did move
+    expect(t.session.game.turn).toBe(1);
   });
 });

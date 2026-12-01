@@ -153,6 +153,16 @@ This file records what was decided and why, and tracks the build phases. Update 
   resignation offer); moving checkers doesn't reset it. On the opening roll it doesn't start until one player has
   rolled, then runs for the other (after a tie it waits for a roll again).
 - Rolls with no legal moves pass on the server after 1.8 s.
+- **Moves with no choice are made for you** (shared/game.js playForced, on the server): after a roll
+  or a move, if every legal way to play the rest of the turn ends in the same position (bearing
+  off included), it's played; otherwise a single move that's the only one is played, and you
+  choose from there. Both screens show them one by one after the dice land, a bit quicker than
+  hand moves (350 ms each). Forced moves can't be undone; Undo takes back your own last move and
+  any forced moves after it. A turn that was all forced ends by itself once it has been shown
+  (then 1 s); if your move left the rest forced, auto-confirm (when on) ends it.
+- **Shut out**: when a turn ends and the next player couldn't move with any roll (on the bar against
+  a closed board: no die value 1-6 has a legal move), their turn is skipped without a roll and play
+  comes straight back ("Dave is shut out: turn skipped" in the log). Not when both are shut out.
 - Dice statistics count each player's turn rolls (not the opening roll): rolls, doubles, pip total,
   and how often each face came up.
 - Chat: 300 characters, 5 messages per 10 s, the last 100 kept. Reactions: 3 per 3 s, not stored.

@@ -164,6 +164,35 @@ export function nextMoves(plays, played) {
   return out;
 }
 
+/**
+ * Whether player p could move with any roll at all. A die value with a legal move makes every
+ * roll containing it playable, so it's enough to look at the six values; false means p is shut
+ * out (on the bar against a closed board): no roll would let them move.
+ */
+export function canMoveAtAll(pos, p) {
+  for (let d = 1; d <= 6; d++) if (singleMoves(pos, p, d).length) return true;
+  return false;
+}
+
+/**
+ * When every legal way to finish the turn (after the moves already `played`, from position `pos`)
+ * ends in the same position, the moves left of one of them: the rest of the turn is forced, so
+ * the choice doesn't matter. Otherwise null.
+ */
+export function forcedRest(pos, p, plays, played) {
+  const options = playsAfter(plays, played);
+  if (!options.length) return null;
+  let key = null;
+  for (const s of options) {
+    const after = clonePos(pos);
+    for (const m of s.slice(played.length)) applyMove(after, p, m);
+    const k = after[0].join() + '|' + after[1].join();
+    if (key === null) key = k;
+    else if (k !== key) return null;
+  }
+  return options[0].slice(played.length);
+}
+
 /** Whether the moves played make a complete legal play (the turn can be confirmed). */
 export function isCompletePlay(plays, played) {
   return plays.some((s) => s.length === played.length && s.every((m, i) => sameMove(m, played[i])));

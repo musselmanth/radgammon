@@ -21,9 +21,11 @@ import {
   TIMEOUTS_TO_FORFEIT,
   REPLAY_ROLL_MS,
   REPLAY_MOVE_MS,
+  FORCED_MOVE_MS,
+  isReplayed,
 } from '../shared/protocol.js';
 import { MATCH_LENGTHS } from '../shared/series.js';
-import { apply, newGame, canDouble, canConfirm, legalNext } from '../shared/game.js';
+import { apply, newGame, canDouble, canConfirm, canUndo, legalNext } from '../shared/game.js';
 import { pipCount } from '../shared/rules.js';
 
 const KINDS = { single: 'Single game', gammon: 'Gammon', backgammon: 'Backgammon' };
@@ -41,7 +43,8 @@ export function sessionScreen(app, code, go) {
   let lastTick = null; // the last timer second that ticked
   let replaying = false; // filling the game log from history (no slide-in)
   let tickDeadline = null; // the countdown it belongs to
-  let timedOut = null; // while replaying a turn the timer played: whose it was (controls are off)
+  let timedOut = null; // while replaying a turn the timer played: whose it was
+  let autoplay = false; // replaying moves the game made (timeout or forced): controls are off
   let inbox = Promise.resolve(); // server states, handled one after another (replays take time)
   let generation = 0; // bumped on (re)connecting, to stop a replay that's under way
   let previewing = false; // showing the table to someone not seated yet, behind the name prompt
@@ -198,10 +201,11 @@ export function sessionScreen(app, code, go) {
    * undo, confirm) so the board responds instantly; the server's answer replaces it.
    */
   function act(action, local = false) {
-    if (timedOut !== null) return; // a timed-out turn is being replayed
+    if (autoplay) return; // moves the game made are being shown
     if (local) {
       try {
-        game = apply(game, state.you, action).game;
+        // Just this move: moves it forces next come from the server, shown one by one (replay).
+        game = apply(game, state.you, action, undefined, { forced: false }).game;
       } catch {
         return; // not legal: the board only offers legal moves, so the game must have moved on
       }
@@ -227,6 +231,7 @@ export function sessionScreen(app, code, go) {
         joinSheet?.done();
         generation++; // the full state replaces any replay under way
         timedOut = null;
+        autoplay = false;
         saveSession(code, { token: msg.token, seat: msg.seat });
         pending.clear();
         if (!table.isConnected) app.replaceChildren(table);
@@ -414,9 +419,10 @@ export function sessionScreen(app, code, go) {
   /** A new state from the server, with the events that led to it. */
   async function receive(msg, gen) {
     if (msg.ack !== undefined) pending.delete(msg.ack);
-    if (msg.events.some((e) => e.type === 'timeout')) await replay(msg, gen);
+    if (isReplayed(msg.events)) await replay(msg, gen);
     if (gen !== generation) return;
     timedOut = null;
+    autoplay = false;
     show(
       msg.state,
       msg.events.filter((e) => e.replayed !== gen),
@@ -426,23 +432,40 @@ export function sessionScreen(app, code, go) {
       logEvent(e);
       eventSound(e, msg.events);
     }
+    // Your move left the rest forced, and the game has played it: with auto-confirm on, end the
+    // turn. (A turn that was all forced ends by itself on the server.)
+    const g = game;
+    if (
+      msg.events.some((e) => e.forced) &&
+      pref('autoConfirm', false) &&
+      !pending.size &&
+      g?.phase === 'moving' &&
+      g.turn === state.you &&
+      canUndo(g) &&
+      canConfirm(g)
+    )
+      act({ type: 'confirm' }, true);
   }
 
   /**
-   * A turn the timer played (shared/game.js timeout) arrives as one state; show it step by step
-   * like a turn played by hand: the dice roll, then each move. The events are re-applied with the
-   * shared rules to the game we had, rolling the dice the server rolled. Replayed events are
-   * marked so receive() doesn't log or sound them again. Gives up quietly (the final state is
-   * shown anyway) if they don't fit our game.
+   * Moves the game made arrive in one state with what led to them: a turn the timer played
+   * (shared/game.js timeout), or moves with no choice about them (forced, after a roll or a move).
+   * Show them step by step like moves played by hand: the dice roll, then each move (forced ones a
+   * bit quicker). The events are re-applied with the shared rules to the game we had, rolling the
+   * dice the server rolled. Replayed events are marked so receive() doesn't log or sound them
+   * again. Gives up quietly (the final state is shown anyway) if they don't fit our game.
    */
   async function replay(msg, gen) {
     const before = state;
     if (!before?.game) return;
+    autoplay = true;
     const t = msg.events.find((e) => e.type === 'timeout');
-    timedOut = t.player ?? null; // old servers sent { players } for the opening roll
-    pending.clear(); // anything we sent after the time ran out is refused
-    if (t.player === before.you && t.count === TIMEOUTS_TO_FORFEIT - 1)
-      toast(`Time ran out ${t.count} times in a row. Once more and you forfeit the game.`);
+    if (t) {
+      timedOut = t.player ?? null; // old servers sent { players } for the opening roll
+      pending.clear(); // anything we sent after the time ran out is refused
+      if (t.player === before.you && t.count === TIMEOUTS_TO_FORFEIT - 1)
+        toast(`Time ran out ${t.count} times in a row. Once more and you forfeit the game.`);
+    }
     let g = restoreGame(before.game);
     const fixed = (values) => {
       let i = 0;
@@ -458,9 +481,10 @@ export function sessionScreen(app, code, go) {
       await new Promise((r) => setTimeout(r, ms));
       return gen === generation;
     };
-    if (!(await frame(t, 0))) return;
+    if (t && !(await frame(t, 0))) return;
     for (const e of msg.events) {
-      const step = (action, dice) => (g = apply(g, e.player, action, dice && fixed(dice)).game);
+      const step = (action, dice) =>
+        (g = apply(g, e.player, action, dice && fixed(dice), { forced: false }).game);
       try {
         if (e.type === 'opening-roll') step({ type: 'roll' }, [e.die]);
         else if (e.type === 'roll') step({ type: 'roll' }, e.dice);
@@ -471,7 +495,9 @@ export function sessionScreen(app, code, go) {
       } catch {
         return; // our game didn't match the server's: just show where it ended up
       }
-      const ms = e.type === 'move' ? REPLAY_MOVE_MS : e.type.endsWith('roll') ? REPLAY_ROLL_MS : 0;
+      // A move the player made (in a message with forced ones) shows as quickly as a forced one.
+      const moveMs = t && !e.forced ? REPLAY_MOVE_MS : FORCED_MOVE_MS;
+      const ms = e.type === 'move' ? moveMs : e.type.endsWith('roll') ? REPLAY_ROLL_MS : 0;
       if (!(await frame(e, ms))) return;
     }
   }
@@ -532,7 +558,7 @@ export function sessionScreen(app, code, go) {
     const g = game ?? restoreGame(newGame());
     const rolled = events.filter((e) => e.type === 'roll' || e.type === 'opening-roll').map((e) => e.player);
     // No controls while paused, or while a timed-out turn is replayed.
-    const live = !!game && timedOut === null && !paused && !over && !previewing;
+    const live = !!game && !autoplay && !paused && !over && !previewing;
     board.render({
       game: g,
       me,
@@ -542,7 +568,7 @@ export function sessionScreen(app, code, go) {
         ((g.phase === 'opening' && g.opening[me] === null) ||
           (g.phase === 'start' && g.turn === me && !g.resign)),
       canDouble: live && canDouble(g, me),
-      canUndo: live && g.played.length > 0,
+      canUndo: live && canUndo(g), // forced moves aren't the player's to take back
       canConfirm: live && canConfirm(g),
       singleTap: pref('singleTap', false), // tap a checker to move it by the chosen die
       rolled,
@@ -981,7 +1007,8 @@ export function sessionScreen(app, code, go) {
     switch (e.type) {
       case 'turn':
       case 'first-turn':
-        if (e.player === me) sound.yourTurn();
+        // (not for a turn that's skipped straight away: shut out)
+        if (e.player === me && !events.some((x) => x.type === 'skip' && x.player === me)) sound.yourTurn();
         return;
       case 'double':
         return sound.cube('double');
@@ -1046,6 +1073,8 @@ export function sessionScreen(app, code, go) {
       }
       case 'pass':
         return drawer.addLog(`${n(e.player)} can't move`, !replaying);
+      case 'skip':
+        return drawer.addLog(`${n(e.player)} is shut out: turn skipped`, !replaying);
       case 'timeout':
         return drawer.addLog(
           e.player === undefined ? 'Time ran out' : `${n(e.player)}'s time ran out`,

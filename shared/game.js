@@ -22,6 +22,8 @@ import {
   nextMoves,
   isCompletePlay,
   playsAfter,
+  forcedRest,
+  canMoveAtAll,
   sameMove,
   gameResult,
   standing,
@@ -52,6 +54,7 @@ export function newGame({ crawford = false } = {}) {
     turnStart: null, // the position when the turn's moves began, for undo
     plays: null, // every legal full play for this roll (see rules.legalPlays)
     played: [], // the moves made so far this turn
+    auto: [], // for each move in played: whether the game made it (forced) rather than the player
     cube: { value: 1, owner: null }, // owner null = in the middle, either player may double
     crawford,
     resign: null, // a pending resignation offer: { from, level } (level 1, 2 or 3)
@@ -78,6 +81,11 @@ export function legalNext(g) {
   return g.phase === 'moving' ? nextMoves(g.plays, g.played) : [];
 }
 
+/** Whether the player has a move of their own to take back (forced moves aren't theirs to undo). */
+export function canUndo(g) {
+  return g.phase === 'moving' && g.played.some((_, i) => !g.auto?.[i]);
+}
+
 /** Whether the turn can be confirmed: the moves made are a complete legal play. */
 export function canConfirm(g) {
   return g.phase === 'moving' && isCompletePlay(g.plays, g.played);
@@ -91,6 +99,34 @@ function beginMoving(g, p, dice) {
   g.turnStart = clonePos(g.pos);
   g.plays = legalPlays(g.pos, p, dice);
   g.played = [];
+  g.auto = [];
+}
+
+/**
+ * Make the moves the player has no real choice about (in place), as 'move' events marked forced:
+ * the rest of the turn when every way to play it ends in the same position (including bearing
+ * off), else the next move when it's the only one. Stops when there's a choice or the game is won.
+ */
+function playForced(g, p, events) {
+  while (g.phase === 'moving') {
+    const rest = forcedRest(g.pos, p, g.plays, g.played);
+    const only = nextMoves(g.plays, g.played);
+    const moves = rest ?? (only.length === 1 ? only : null);
+    if (!moves?.length) return;
+    for (const m of moves) {
+      applyMove(g.pos, p, m);
+      g.played.push(m);
+      (g.auto ??= []).push(true);
+      events.push({ type: 'move', player: p, move: m, forced: true });
+      const res = gameResult(g.pos, p);
+      if (res) {
+        finish(g, p, res.kind, res.multiplier);
+        events.push({ type: 'win', player: p, result: g.result });
+        return;
+      }
+    }
+    if (rest) return;
+  }
 }
 
 /** End the game with `winner` winning `multiplier` times the cube. */
@@ -109,9 +145,11 @@ function finish(g, winner, kind, multiplier) {
  *   { type: 'confirm' }                 end the turn
  *   { type: 'resign', level }           offer to resign a single (1), gammon (2) or backgammon (3)
  *   { type: 'accept-resign' } / 'reject-resign'
- * Returns { game, events }; events are short records for sounds and animations.
+ * Returns { game, events }; events are short records for sounds and animations. Moves the player
+ * has no choice about are made for them (playForced) unless `forced` is false (the client applying
+ * its own move before the server answers, or replaying the server's events one by one).
  */
-export function apply(game, p, action, rng = Math.random) {
+export function apply(game, p, action, rng = Math.random, { forced = true } = {}) {
   const g = structuredClone(game);
   const events = [];
   if (p !== 0 && p !== 1) fail('Not a player');
@@ -135,6 +173,7 @@ export function apply(game, p, action, rng = Math.random) {
             g.firstTurn = true;
             g.openingTie = null;
             events.push({ type: 'first-turn', player: first, dice: g.dice });
+            if (forced) playForced(g, first, events);
           }
         }
         break;
@@ -143,6 +182,7 @@ export function apply(game, p, action, rng = Math.random) {
       if (g.resign) fail('Answer the resignation first');
       beginMoving(g, p, [rollDie(rng), rollDie(rng)]);
       events.push({ type: 'roll', player: p, dice: g.dice });
+      if (forced) playForced(g, p, events);
       break;
     }
 
@@ -174,22 +214,28 @@ export function apply(game, p, action, rng = Math.random) {
       if (!move) fail('Illegal move');
       applyMove(g.pos, p, move);
       g.played.push(move);
+      (g.auto ??= []).push(false);
       events.push({ type: 'move', player: p, move });
       const res = gameResult(g.pos, p);
       if (res) {
         finish(g, p, res.kind, res.multiplier);
         events.push({ type: 'win', player: p, result: g.result });
-      }
+      } else if (forced) playForced(g, p, events);
       break;
     }
 
     case 'undo': {
       if (g.phase !== 'moving' || g.turn !== p) fail('Not your move');
-      if (!g.played.length) fail('Nothing to undo');
-      const undone = g.played.pop();
+      if (!canUndo(g)) fail('Nothing to undo');
+      // Take back the player's last own move, with the forced moves the game made after it.
+      g.auto ??= g.played.map(() => false);
+      let mine = false;
+      while (!mine) {
+        mine = !g.auto.pop();
+        events.push({ type: 'undo', player: p, move: g.played.pop() });
+      }
       g.pos = clonePos(g.turnStart);
       for (const m of g.played) applyMove(g.pos, p, m);
-      events.push({ type: 'undo', player: p, move: undone });
       break;
     }
 
@@ -198,6 +244,13 @@ export function apply(game, p, action, rng = Math.random) {
       if (!isCompletePlay(g.plays, g.played)) fail('Use all the dice you can first');
       endTurn(g);
       events.push({ type: 'turn', player: g.turn });
+      // Shut out (on the bar against a closed board): no roll would let them move, so the turn
+      // comes straight back. (Not when both are: then rolls pass one by one.)
+      if (!canMoveAtAll(g.pos, g.turn) && canMoveAtAll(g.pos, p)) {
+        events.push({ type: 'skip', player: g.turn });
+        g.turn = p;
+        events.push({ type: 'turn', player: p });
+      }
       break;
     }
 
@@ -242,6 +295,7 @@ function endTurn(g) {
   g.turnStart = null;
   g.plays = null;
   g.played = [];
+  g.auto = [];
 }
 
 /**
@@ -270,15 +324,14 @@ export function timeout(game, p, rng = Math.random) {
   }
   if (g.turn !== p) return { game: g, events };
   if (g.phase === 'start') step({ type: 'roll' });
-  if (g.phase === 'moving') {
+  // One move at a time, each from a random legal play: the game may finish the turn itself once
+  // the rest is forced.
+  while (g.phase === 'moving' && !isCompletePlay(g.plays, g.played)) {
     const options = playsAfter(g.plays, g.played);
     const pick = options[Math.floor(rng() * options.length)];
-    for (const m of pick.slice(g.played.length)) {
-      step({ type: 'move', ...m });
-      if (g.phase === 'over') break;
-    }
-    if (g.phase === 'moving') step({ type: 'confirm' });
+    step({ type: 'move', ...pick[g.played.length] });
   }
+  if (g.phase === 'moving') step({ type: 'confirm' });
   return { game: g, events };
 }
 

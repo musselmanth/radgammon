@@ -44,17 +44,23 @@ export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 
 export const TIMER_OPTIONS = [0, 30, 60, 120]; // seconds per turn; 0 = no timer
 export const TIMEOUTS_TO_FORFEIT = 3; // timers run out this many times in a row = forfeit the game
-// A turn played by the timer is shown step by step: the dice roll, then each move. The next
-// player's clock starts this much later, so the replay doesn't eat into their time.
+// Moves the game makes (a turn played by the timer, or moves with no choice about them) are shown
+// step by step: the dice roll, then each move (forced ones a bit quicker). Clocks start this much
+// later, so the replay doesn't eat into anyone's time.
 export const REPLAY_ROLL_MS = 1600;
 export const REPLAY_MOVE_MS = 550;
+export const FORCED_MOVE_MS = 350;
 
-/** How long clients take to replay the events of a timeout (see REPLAY_ROLL_MS). */
+/** Whether clients replay these events step by step: a timeout, or moves the game made. */
+export const isReplayed = (events) => events.some((e) => e.type === 'timeout' || e.forced);
+
+/** How long clients take to replay these events (0 when they aren't replayed). */
 export function replayMs(events) {
+  if (!isReplayed(events)) return 0;
   let ms = 0;
   for (const e of events) {
     if (e.type === 'roll' || e.type === 'opening-roll') ms += REPLAY_ROLL_MS;
-    else if (e.type === 'move') ms += REPLAY_MOVE_MS;
+    else if (e.type === 'move') ms += e.forced ? FORCED_MOVE_MS : REPLAY_MOVE_MS;
   }
   return ms;
 }

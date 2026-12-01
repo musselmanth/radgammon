@@ -9,7 +9,7 @@
  * SessionError (or a RuleError from shared/game.js) for anything not allowed.
  */
 import { newGame, apply, timeout, forfeit, RuleError } from '../shared/game.js';
-import { other } from '../shared/rules.js';
+import { other, isCompletePlay } from '../shared/rules.js';
 import { newSeries, recordGame, changeFormat } from '../shared/series.js';
 import {
   cleanName,
@@ -29,6 +29,7 @@ const fail = (msg) => {
 };
 
 export const AUTO_PASS_MS = 1800; // pause before a roll with no legal moves passes
+export const AUTO_DONE_MS = 1000; // pause after a turn the game played (all forced) before it ends
 export const EXPIRE_MS = 90 * 24 * 3600 * 1000; // sessions go after ~90 days without activity
 export const CHAT_KEEP = 100; // chat messages kept for players who reconnect
 export const LOG_KEEP = 400; // game events kept for the game log (sent to players on connecting)
@@ -186,8 +187,16 @@ function clockKey(g) {
   return JSON.stringify([g.phase, g.turn, g.opening, g.resign && g.resign.from]);
 }
 
-/** Whether the player on turn rolled and has no legal move (the turn passes by itself). */
-const noMoves = (g) => g && g.phase === 'moving' && g.plays.length === 1 && g.plays[0].length === 0;
+/**
+ * Whether the turn on the go has nothing left for the player to decide, so it ends by itself: they
+ * rolled and can't move, or every move was forced (made by the game).
+ */
+const autoDone = (g) =>
+  !!g &&
+  g.phase === 'moving' &&
+  isCompletePlay(g.plays, g.played) &&
+  (g.auto ?? []).length === g.played.length &&
+  (g.auto ?? []).every(Boolean);
 
 /**
  * Restart the turn timer if the game is now waiting on something new, and schedule auto-passes.
@@ -199,7 +208,9 @@ function updateClock(s, now, extraMs = 0) {
     const t = s.options.timer;
     s.clock = { key, deadline: key && t ? now + extraMs + t * 1000 : null };
   }
-  s.autoPassAt = noMoves(s.game) ? (s.autoPassAt ?? now + AUTO_PASS_MS) : null;
+  // A roll with no moves passes after a pause; a forced turn ends once clients have shown it.
+  const pause = extraMs ? extraMs + AUTO_DONE_MS : AUTO_PASS_MS;
+  s.autoPassAt = autoDone(s.game) ? (s.autoPassAt ?? now + pause) : null;
 }
 
 /**
@@ -239,7 +250,7 @@ export function act(session, seat, action, { now, rng }) {
   s.lastActive = now;
   (s.timeouts ??= [0, 0])[seat] = 0; // they're here: their run of timeouts is over
   const events = r.events;
-  afterGameChange(s, events, now);
+  afterGameChange(s, events, now, replayMs(events)); // clocks wait for forced moves to be shown
   return { session: s, events };
 }
 
@@ -298,15 +309,16 @@ export function tick(session, { now, rng }) {
     const r = s.timeouts[p] >= TIMEOUTS_TO_FORFEIT ? forfeit(s.game, p) : timeout(s.game, p, rng);
     s.game = r.game;
     events.push(...r.events);
-    extraMs = replayMs(r.events);
+    extraMs = replayMs(events); // (events starts with the timeout, so it counts as replayed)
     // The timer is up for what we were waiting on; make sure a new wait gets a fresh clock even if
     // timeout() left the game waiting on the same thing (it can't today, but don't loop forever).
     s.clock = { key: null, deadline: null };
-  } else if (noMoves(s.game)) {
+  } else if (autoDone(s.game)) {
     const passer = s.game.turn;
+    const none = !s.game.played.length; // couldn't move at all (else: every move was forced)
     const r = apply(s.game, passer, { type: 'confirm' }, rng);
     s.game = r.game;
-    events.push({ type: 'pass', player: passer }, ...r.events);
+    events.push(...(none ? [{ type: 'pass', player: passer }] : []), ...r.events);
   }
   afterGameChange(s, events, now, extraMs);
   return { session: s, events };
