@@ -89,8 +89,25 @@ This file records what was decided and why, and tracks the build phases. Update 
   Pressing Roll shakes the dice in your hand first.
 - Checkers click when their slide lands: set down, onto a stack, or dropped in the tray. On a hit,
   the blot is knocked to the bar as the hitting checker arrives.
-- Win celebration: neon confetti/fireworks, big Orbitron "+4" card, fanfare, haptics; bigger for
-  gammon/backgammon and for winning a match. Gentler screen for the loser. Rematch button.
+- **Feel-good moments** (src/moments.js choreographs, src/fx.js draws, src/sound.js plays): one
+  full-screen 2D canvas for glowing sparks (radial-gradient sprites, additive blending), shockwave
+  rings, confetti and fireworks; neon pop-up words (Orbitron, text-shadow glow); a board shake; a
+  colour flash; a buzz on Android. Yours are bigger than the opponent's:
+  - Hit: sparks, rings, "HIT!" ("DOUBLE HIT!", "TRIPLE HIT!" within a turn, pitched up), shake,
+    flash, punchy crack + thump + rising zap + chord stab. Being hit: a smaller knock.
+  - Doubles: sparkles and a ring where the dice stop, "DOUBLES!" / "BOXCARS!" (6-6) / "SNAKE
+    EYES!" (1-1), a glittering run up a scale (higher for bigger doubles, a chord for 5-5 and 6-6).
+  - Bearing off: sparks at the tray and a coin blip a semitone higher for each checker off.
+  - Making a home-board point: a ring and a two-note lock-in. A new prime (six points in a row):
+    "PRIME!", sparks, a sweep into a chord. Shutting the opponent out: "SHUT OUT!" and a stab.
+  - The cube taken: a ring and sparks. Your turn: your chip pulses. "YOU GO FIRST" after the
+    opening roll. A score going up pops.
+  - Winning: flash, confetti and fireworks (more for a gammon/backgammon, most for a match), a
+    whoosh and bass drop under the fanfare and a glitter cascade for big wins. The loser gets the
+    gentle notes only.
+  With 3D, hits, bear-offs and doubles fire when the checker lands or the dice stop (scene3d.js
+  sends 'radgammon:fx'); without it, from the game events. Reduced motion: fewer particles, no
+  shake, flash, rings or fireworks.
 
 **Chat and reactions**
 
@@ -265,7 +282,7 @@ The ⋯ menu has no Home item (the arrow by the game code does that).
 3. ✅ Board rendering and tap/drag input with undo/confirm
 4. ✅ Dice, doubling cube UI, end of game, scoring, rematch, series, dice stats; less cluttered
    layout with landscape sidebar, chat/log drawer, reactions by the player's name
-5. Sounds ✅, animations ✅ (checkers, dice, cube), chat and reactions ✅; win celebration still to do
+5. ✅ Sounds, animations (checkers, dice, cube), chat and reactions, win celebration and feel-good moments
 6. ✅ PWA (manifest, service worker, install prompt per platform), fullscreen, wake lock, icons,
    social image, SEO metadata, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting

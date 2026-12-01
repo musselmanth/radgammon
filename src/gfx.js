@@ -37,6 +37,9 @@ export function use3d(board) {
   else waiting.add(w);
 }
 
+/** Whether the 3D layer is drawing (it announces hits and dice landing itself; see fx.js). */
+export const has3d = () => !!gl;
+
 /** Redraw a board's 3D layer: after board.js changed its layout, or while dragging. */
 export function redraw(board) {
   gl?.redraw(board);

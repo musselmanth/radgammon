@@ -407,6 +407,14 @@ function sceneFor(board) {
         );
         thrown.forEach((t, i) => (t.track = sim.tracks[i]));
         steps = sim.steps;
+        // Where and when the dice come to rest (for the doubles celebration).
+        const ends = sim.tracks.map((t) => [t.pos.at(-3), t.pos.at(-2)]);
+        const mx = ends.reduce((a, e) => a + e[0], 0) / ends.length;
+        const my = ends.reduce((a, e) => a + e[1], 0) / ends.length;
+        announce('dice', { x: hx + mx * s, y: hy + my * s }, (steps / STEPS_PER_SECOND) * 800, {
+          values: thrown.map((t) => t.value),
+          mine: !!tray.closest('.mid.right'),
+        });
       }
       for (const t of list.filter((x) => x.kind === 'throwSlide')) {
         const other = t.from.die.slot.closest('.mid')?.getBoundingClientRect() ?? half;
@@ -535,8 +543,30 @@ function sceneFor(board) {
     // arrives, not at the same moment.
     const isHit = ([c, from]) => c.bar && !from.bar;
     let arrive = 0;
-    for (const m of moves) if (!isHit(m)) arrive = Math.max(arrive, slide(m[0], m[1].shown, now));
-    for (const m of moves) if (isHit(m)) slide(m[0], m[1].shown, now, { delay: arrive * 0.9, hit: true });
+    for (const [c, from] of moves) {
+      if (isHit([c, from])) continue;
+      const dur = slide(c, from.shown, now);
+      arrive = Math.max(arrive, dur);
+      if (c.edge && !from.edge) announce('off', c, dur, { seat: c.seat }); // borne off
+    }
+    for (const m of moves) {
+      if (!isHit(m)) continue;
+      slide(m[0], m[1].shown, now, { delay: arrive * 0.9, hit: true });
+      announce('hit', m[1].shown, arrive * 0.9, { seat: m[0].seat }); // where the blot was
+    }
+  }
+
+  /**
+   * Tell the page about a moment the effects celebrate (fx.js, via session.js): 'hit' (seat: the
+   * one hit), 'off' (a checker borne off), 'dice' (thrown dice coming to rest: values, mine), at
+   * the world point `p`, `at` ms from now.
+   */
+  function announce(kind, p, at, extra) {
+    const box = sc.canvas.getBoundingClientRect();
+    const detail = { kind, at, board, ...extra };
+    detail.x = box.left + box.width / 2 + p.x;
+    detail.y = box.top + box.height / 2 - p.y;
+    window.dispatchEvent(new CustomEvent('radgammon:fx', { detail }));
   }
 
   /** The pose to draw checker `c` in at `now`, following its slide if it has one. */

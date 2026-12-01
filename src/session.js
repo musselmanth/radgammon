@@ -8,6 +8,7 @@ import { h, icon, popover, sheet } from './dom.js';
 import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
+import { createMoments } from './moments.js';
 import * as sound from './sound.js';
 import { keepAwake, installWay } from './pwa.js';
 import { fullscreenButton } from './fullscreen.js';
@@ -142,6 +143,8 @@ export function sessionScreen(app, code, go) {
     h('div', { class: 'board-wrap' }, board.el),
     drawer.el, // chat and game log: under the board in portrait, between the players in landscape
   );
+  // Hits, doubles, bear-offs, points, wins...: effects and sounds for the big moments.
+  const moments = createMoments({ me: () => state?.you ?? 0, game: () => game, board: board.el, chips });
   const holder = h('div', { class: 'session-msg' }); // seat picking / not found, before the table
   // Until the server answers: say so (never a blank page), and offer a way out if it takes long.
   const waiting = h('div', { class: 'card' }, h('p', {}, `Connecting to ${code}…`));
@@ -236,6 +239,7 @@ export function sessionScreen(app, code, go) {
         pending.clear();
         if (!table.isConnected) app.replaceChildren(table);
         show(msg.state);
+        moments.reset(game);
         drawer.setChat(msg.chat);
         // The game log so far, from the server (it keeps the history across reloads).
         drawer.clearLog();
@@ -431,6 +435,7 @@ export function sessionScreen(app, code, go) {
       if (e.replayed === gen) continue;
       logEvent(e);
       eventSound(e, msg.events);
+      moments.event(e, msg.events);
     }
     // Your move left the rest forced, and the game has played it: with auto-confirm on, end the
     // turn. (A turn that was all forced ends by itself on the server.)
@@ -478,6 +483,7 @@ export function sessionScreen(app, code, go) {
       show(state, [e]);
       logEvent(e);
       eventSound(e, msg.events);
+      moments.event(e, msg.events);
       await new Promise((r) => setTimeout(r, ms));
       return gen === generation;
     };
@@ -537,7 +543,11 @@ export function sessionScreen(app, code, go) {
       c.dot.className = `dot${seat?.connected ? ' on' : ''}`;
       c.dot.title = seat?.connected ? 'Connected' : 'Not connected';
       c.name.textContent = seat ? seat.name : previewing && p === me ? '' : 'Waiting…'; // (you) follows
+      // A score going up pops (not on the first draw, or when a new match starts it afresh).
+      const was = Number(c.score.textContent);
       c.score.textContent = String(series.points[p]);
+      if (c.score.dataset.shown && series.points[p] > was) moments.score(p);
+      c.score.dataset.shown = '1';
       c.score.title = series.mode === 'match' ? `Match to ${series.matchLength}` : 'Points';
       c.pips.textContent = game ? `${pipCount(game.pos, p)} pips` : '';
     }
@@ -1041,6 +1051,7 @@ export function sessionScreen(app, code, go) {
     const big = r.points >= 2 * r.cube || events.some((e) => e.type === 'match-won');
     if (r.winner === state.you) setTimeout(() => sound.fanfare(big), 350);
     else setTimeout(() => sound.lose(), 350);
+    moments.won(r.winner, { big, match: events.some((e) => e.type === 'match-won') });
   }
 
   // ---- Game log ----
@@ -1134,6 +1145,7 @@ export function sessionScreen(app, code, go) {
       window.removeEventListener('radgammon:synced', resettle);
       clearInterval(tickTimer);
       clearTimeout(slow);
+      moments.close();
       conn.close();
       document.querySelector('.popover')?._close();
       document.body.classList.remove('playing');
