@@ -495,8 +495,11 @@ export function sessionScreen(app, code, go) {
         ...(st.ended ? { over: true } : {}), // listed under Ended sessions from now on
       });
 
-    // Opponent first: matches the board (their side at the top) in the landscape sidebar.
-    players.replaceChildren(chips[opp].el, chips[me].el);
+    // Opponent first: matches the board (their side at the top) in the landscape sidebar. Only
+    // when the order is wrong: re-inserting the chips restarts their animations (a reaction
+    // bubble would pop in again on every update).
+    if (players.firstElementChild !== chips[opp].el || players.lastElementChild !== chips[me].el)
+      players.replaceChildren(chips[opp].el, chips[me].el);
     for (const p of [0, 1]) {
       const c = chips[p];
       const seat = st.seats[p];

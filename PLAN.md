@@ -100,7 +100,7 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Reactions have their own picker (smiley button in your player chip), separate from chat, and never
   appear in the chat. The emoji pops in a speech bubble next to the sender's name on both screens,
   then floats away (like emotes by player avatars in Catan Universe).
-  Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦
+  Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦 🖕
 
 **Look: 80s new wave, like Parcels, not overdone**
 

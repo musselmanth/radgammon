@@ -60,7 +60,7 @@ export function replayMs(events) {
 }
 export const NAME_MAX = 20;
 export const CHAT_MAX = 300;
-export const REACTIONS = ['😎', '😤', '😔', '😍', '😱', '🙏', '🍀', '😂', '👏', '🐌', '🔥', '🤦'];
+export const REACTIONS = ['😎', '😤', '😔', '😍', '😱', '🙏', '🍀', '😂', '👏', '🐌', '🔥', '🤦', '🖕'];
 
 /** A random session code, using crypto randomness (32 characters, so a byte maps evenly). */
 export function randomCode() {
