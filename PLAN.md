@@ -67,11 +67,13 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Dice: carved pips on a rounded cube with a dark inner box showing through (the technique from
   Codrops' "Crafting a Dice Roller with Three.js and Cannon-es"), glossy and tinted with the
   roller's colour. Rolls are real physics (cannon-es): both dice leave the roller's edge together,
-  tumbling forward the same way, bounce off each other and the checkers, and stay where they land.
-  They're thrown along the band across the middle of the board between the points' tips and stay in
-  it the whole way (throws that stray onto the points are re-thrown), so they never sit on the
-  points. A roll with no move to make isn't kept to the band (no badges to keep clear): those dice
-  land anywhere in the half. Dice are 5.25% of the board's width.
+  tumbling forward the same way, bounce off each other and the checkers. They're thrown along the
+  band across the middle of the board between the points' tips and stay in it the whole way
+  (throws that stray onto the points are re-thrown). Once landed they slide quickly, side by side,
+  to their slots in the middle of the half (beside the buttons), so the numbers are easy to read
+  and never under a destination badge; tap a die there to choose it in single-tap mode. A roll
+  with no move to make skips that: those dice aren't kept to the band and stay where they land.
+  Dice are 5.25% of the board's width.
   The throw is simulated up front and played back; the drawn die is turned by a cube symmetry so
   the server's value lands face up (the idea from threejs-dice). Tilted landings are re-thrown.
 - Opening roll: each player's die is thrown on their own side and stays where it lands. The first
@@ -299,6 +301,26 @@ Easy: no look-ahead plus a little / a lot of random noise. wildbg plays money-st
 awareness); our cube rules of thumb add the basics of match play (no pointless doubles when the
 stake already wins, take when dropping loses the match, the trailer's free double).
 
+**Playing someone online** (matchmaking with strangers): Play someone online on the home page
+opens a sheet of chips: tick every format (points tally, match lengths) and every turn timer you'd
+play (remembered). Two players pair only if they share at least one format and one timer; their
+game uses the longest they share (a points tally counts as longer than any match, no timer as
+longer than any timer; Crawford on). Among those who fit, whoever has waited longest is paired
+first, and becomes the host (seat 0). The waiting page (/find) shows what you asked for, how long
+you've waited and the online counts, with Change, Cancel, and Play the computer while you wait
+(or Continue your computer game). While looking, other pages show a bar at the bottom ("Looking
+for an opponent…", Cancel). When a match is found you're taken to the game with a "Match found"
+message; a computer game under way is saved, to carry on later. Opening another session while
+looking stops the search (with a message). A search survives a reload or dropped connection
+within 10 minutes. Games with strangers have no chat (reactions only) and are normal sessions
+otherwise (saved under Your sessions, rematches, scoreboard).
+The home page shows "N online · N in a game · N looking for a match", counted per browser (a
+random id, so several tabs count once); "in a game" means playing someone online.
+Server: one Lobby Durable Object for the site (worker/lobby.js) holds a hibernating WebSocket
+from every open page (status, search); it creates the session for a pair (Session.create with
+`matched`, then seatGuest) and sends each their seat. The rules are pure functions in
+shared/matchmaking.js.
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)
@@ -311,5 +333,4 @@ stake already wins, take when dropping loses the match, the trailer's free doubl
    social image, SEO metadata, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting
 8. ✅ Computer opponent (Easy / Medium / Hard, offline) using wildbg's networks
-9. Later: matchmaking with strangers (a queue Durable Object; emoji reactions only, no chat;
-   offer the computer while waiting)
+9. ✅ Matchmaking with strangers (Play someone online)

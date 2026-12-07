@@ -74,11 +74,16 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     );
   const chatDown = () => (chatList.scrollTop = chatList.scrollHeight);
 
+  /** With chat or without (a game against the computer or a stranger): then it's just the game log. */
+  function allowChat(on) {
+    tabs.chat.hidden = !on;
+    if (!on) show('log');
+  }
   show(chat ? 'chat' : 'log');
-  // Without chat (a game against the computer) it's just the game log.
-  tabs.chat.hidden = !chat;
+  allowChat(chat);
   return {
     el,
+    allowChat,
     /** Add a new chat message (counted as unread while the log tab is showing). */
     addChat(m) {
       chatList.append(line(m));

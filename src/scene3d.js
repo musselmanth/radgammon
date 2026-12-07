@@ -423,23 +423,40 @@ function sceneFor(board) {
         const other = t.from.die.slot.closest('.mid')?.getBoundingClientRect() ?? half;
         t.track = throwDice([t.value], arenaFor(other), t.from.dir, obstacles).tracks[0];
       }
-      // Where this tray's first die ends up: the slid-in die comes to rest beside it.
+      // Then each die slides quickly to its own slot (beside the buttons in the middle of this
+      // half), so the numbers are easy to read and never under a destination badge or a button. A
+      // die thrown on the other half first (the opening roll) is slid across the same way; one
+      // already resting there is too. Not when there's no move to make (`free`): they stay where
+      // they land, the slid-in die beside the first.
+      const free = list.some((t) => t.free);
+      const slotAt = (t) => {
+        const r = t.die.slot.getBoundingClientRect();
+        if (free || !r.width) return null;
+        const [x, y] = sc.toWorld(r, box);
+        return { x: (x - hx) / s, y: (y - hy) / s };
+      };
+      // Where this tray's first die ends up, for a slid-in die with no slot to go to.
       const first = sc.diceBySlot.get(tray.querySelector('.die'));
       const firstEntry = list.find((t) => t.die === first && t.track);
       const anchor = firstEntry
         ? { x: firstEntry.track.pos.at(-3), y: firstEntry.track.pos.at(-2) }
-        : first?.localPose(hx, hy, s)?.pos;
-      for (const t of list.filter((x) => x.kind === 'slide' || x.kind === 'throwSlide')) {
-        const a = anchor ?? { x: 0, y: 0 };
-        // Beside it along the board (towards the middle of the half), so it stays off the points.
-        const target = { x: a.x + (a.x > 0 ? -1.3 : 1.3), y: a.y + (Math.random() - 0.5) * 0.3 };
-        if (t.kind === 'throwSlide') t.track = addSlide(t.track, { ...target, hold: 12 });
-        else {
+        : (first?.localPose(hx, hy, s)?.pos ?? { x: 0, y: 0 });
+      const beside = { x: anchor.x + (anchor.x > 0 ? -1.3 : 1.3), y: anchor.y + (Math.random() - 0.5) * 0.3 };
+      list.forEach((t, i) => {
+        const slot = slotAt(t);
+        const target = slot ?? beside;
+        const lift = 0.6 + i * 0.7; // the second rides higher, so two dice crossing don't meet
+        if (t.kind === 'throw') {
+          if (slot && t.track) t.track = addSlide(t.track, { ...slot, hold: 18, lift, soft: true });
+        } else if (t.kind === 'throwSlide') {
+          t.track = addSlide(t.track, { ...target, hold: 12, lift });
+        } else {
           const start = t.from.die.localPose(hx, hy, s);
-          t.track = start ? addSlide(null, { start, ...target, hold: steps + 6 }) : null;
+          t.track = start ? addSlide(null, { start, ...target, hold: steps + 6, lift }) : null;
           t.from.die.hide(); // its own slot is gone: this die takes over drawing it
         }
-      }
+        if (t.track) t.track.toSlot = !!slot;
+      });
       // Its sounds, panned by where on the board each impact happens.
       const panOf = (track) => (step) => {
         const k = Math.min(step, track.pos.length / 3 - 1) * 3;
@@ -871,6 +888,11 @@ export function createDie3d(slot) {
       // Come to rest: tell the board, so it can move destination badges clear of the die.
       if (done && !landed) slot.closest('.board')?.dispatchEvent(new Event('diceland'));
       landed = done;
+      if (done && track.toSlot) {
+        // Arrived on its slot: from now on it sits there (following it if the layout changes).
+        rest.copy(group.quaternion);
+        track = null;
+      }
     }
     // The ring shows once the die has come to rest.
     ring.visible = active && done && !used;

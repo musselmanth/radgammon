@@ -249,6 +249,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         show(msg.state);
         moments.reset(game);
         drawer.setChat(msg.chat);
+        // No chat with strangers (the lobby paired you): the reactions only.
+        drawer.allowChat(!local && !msg.state.matched);
         // The game log so far, from the server (it keeps the history across reloads).
         drawer.clearLog();
         turnMoves = [[], []];

@@ -41,9 +41,10 @@ const newDiceStats = () => ({ rolls: 0, doubles: 0, total: 0, faces: [0, 0, 0, 0
 
 /**
  * A new session, created by the first player (who gets seat 0). The token is the secret that lets
- * that player's browser reconnect to the seat.
+ * that player's browser reconnect to the seat. `matched`: two strangers paired by the lobby (no
+ * typed chat, only reactions).
  */
-export function createSession({ code, name, options, token, now }) {
+export function createSession({ code, name, options, token, now, matched = false }) {
   const n = cleanName(name);
   if (!n) fail('Enter your name');
   const opts = cleanOptions(options);
@@ -52,6 +53,7 @@ export function createSession({ code, name, options, token, now }) {
     options: opts,
     createdAt: now,
     lastActive: now,
+    matched,
     seats: [{ name: n, token }, null],
     series: newSeries({ mode: opts.mode, matchLength: opts.matchLength, crawford: opts.crawford }),
     game: null, // starts once both seats are filled
@@ -415,6 +417,7 @@ function rateLimit(times, limit, now, msg) {
 /** A chat message from `seat`. Returns { session, message }. */
 export function chat(session, seat, text, { now }) {
   notEnded(session);
+  if (session.matched) fail('Chat is off in games with strangers: use the reactions');
   const t = cleanChat(text);
   if (!t) fail('Empty message');
   const s = structuredClone(session);
@@ -452,6 +455,7 @@ export function viewFor(s, seat, connected, now) {
     code: s.code,
     you: seat,
     options: s.options,
+    matched: !!s.matched,
     seats: s.seats.map((x, i) => (x ? { name: x.name, connected: connected[i] } : null)),
     game: stripGame(s.game),
     gameNo: s.gameNo,

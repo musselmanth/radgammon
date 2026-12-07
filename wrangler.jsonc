@@ -14,12 +14,15 @@
       { "name": "SESSIONS", "class_name": "Session" },
       // one per sync code: a player's name, saved games and settings, shared across their devices
       { "name": "SYNCS", "class_name": "SyncStore" },
+      // one for the whole site: online counts and matchmaking with strangers (worker/lobby.js)
+      { "name": "LOBBY", "class_name": "Lobby" },
     ],
   },
   // new_sqlite_classes: SQLite-backed Durable Objects, available on the Workers free plan
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Session"] },
     { "tag": "v2", "new_sqlite_classes": ["SyncStore"] },
+    { "tag": "v3", "new_sqlite_classes": ["Lobby"] },
   ],
   "observability": { "enabled": true },
 }

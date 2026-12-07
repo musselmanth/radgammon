@@ -7,6 +7,7 @@
  *                                 (kept read-only; deleted if nobody else ever joined)
  *   POST /api/sync/start          { data } -> { code, data }: start syncing a player's devices
  *   POST /api/sync                { code, data } -> { data }: merge in a device's, get everything
+ *   GET  /api/lobby/ws            -> WebSocket to the Lobby (online counts, matchmaking; lobby.js)
  * The Session Durable Object (one per code) stores the session, talks to both players over
  * hibernating WebSockets and uses alarms for the turn timer, auto-passes and expiry. The session
  * rules themselves are pure functions in worker/sessionState.js; see shared/protocol.js for the
@@ -16,6 +17,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODE_RE, randomCode, CODE_CHARS } from '../shared/protocol.js';
 import { mergeSync, emptySync, parseSyncCode, SYNC_CODE_LENGTH } from '../shared/sync.js';
 import * as S from './sessionState.js';
+
+export { Lobby } from './lobby.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -80,6 +83,13 @@ export default {
       return json(r, r.ok || r.gone ? 200 : 403);
     }
 
+    if (url.pathname === '/api/lobby/ws') {
+      if (request.headers.get('Upgrade') !== 'websocket') {
+        return new Response('Expected a WebSocket', { status: 426 });
+      }
+      return env.LOBBY.getByName('lobby').fetch(request);
+    }
+
     const m = url.pathname.match(/^\/api\/session\/([^/]+)\/ws$/);
     if (m) {
       const code = m[1].toUpperCase();
@@ -109,14 +119,37 @@ export class Session extends DurableObject {
   }
 
   /** RPC from the Worker: set up a new session. { ok, token } or { ok: false } if the code is taken. */
-  async create({ code, name, options }) {
+  async create({ code, name, options, matched = false }) {
     if (this.session) return { ok: false };
     const token = randomToken();
     try {
-      this.session = S.createSession({ code, name, options, token, now: Date.now() });
+      this.session = S.createSession({ code, name, options, token, now: Date.now(), matched });
     } catch (e) {
       return { ok: false, error: e.message };
     }
+    await this.save();
+    return { ok: true, token };
+  }
+
+  /**
+   * RPC from the Lobby: seat the second player of a matched pair (nobody's connected yet), which
+   * starts the first game. { ok, token } or { ok: false, error }.
+   */
+  async seatGuest({ name }) {
+    if (!this.session || this.session.seats[1]) return { ok: false, error: 'Seat taken' };
+    const token = randomToken();
+    try {
+      this.session = S.join(this.session, {
+        seat: 1,
+        name,
+        token,
+        connected: [false, false],
+        now: Date.now(),
+      });
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+    this.session = S.logEvents(this.session, [{ type: 'new-game', gameNo: this.session.gameNo }]);
     await this.save();
     return { ok: true, token };
   }

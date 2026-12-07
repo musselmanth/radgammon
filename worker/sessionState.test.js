@@ -357,6 +357,15 @@ describe('chat and reactions', () => {
     expect(s.chat.at(-1).text).toBe(`m${CHAT_KEEP + 9}`);
   });
 
+  it('a game between strangers from the lobby has no typed chat, only reactions', () => {
+    let s = createSession({ code: 'ABCDEF', name: 'Ann', options: {}, token: 'a', now: T0, matched: true });
+    s = join(s, { seat: 1, name: 'Bob', token: 'b', connected: NONE, now: T0 });
+    expect(() => chat(s, 0, 'hi', { now: T0 })).toThrow(/Chat is off/);
+    expect(() => react(s, 0, '🔥', { now: T0 })).not.toThrow();
+    expect(viewFor(s, 1, NONE, T0).matched).toBe(true);
+    expect(viewFor(seated(), 1, NONE, T0).matched).toBe(false);
+  });
+
   it('only known reactions, rate-limited', () => {
     let s = seated();
     expect(() => react(s, 0, '💩', { now: T0 })).toThrow(SessionError);

@@ -1668,6 +1668,106 @@ body.gl3d .dcube.can {
 .sheetform button[type='submit'] {
   margin-top: 8px;
 }
+/* ---- Playing someone online (main.js, lobby.js) ---- */
+.home .online {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+}
+.home .online:empty {
+  display: none;
+}
+/* The format and timer choices: chips that toggle on and off. */
+.findform h3 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.optchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.optchip {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 18px;
+  font-size: 14px;
+  background: var(--glass);
+}
+.optchip[aria-pressed='true'] {
+  border-color: var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 22%, transparent);
+  box-shadow: 0 0 0 1px var(--yellow);
+}
+/* A softly pulsing dot: still looking. */
+.pulse {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--yellow);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.pulse.big {
+  width: 22px;
+  height: 22px;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--yellow) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+#app.finding h1 {
+  font-size: clamp(24px, min(7vw, 5dvh), 36px);
+}
+.finding .seekwhat {
+  margin: 0;
+  font-weight: 700;
+}
+.finding .waited,
+.finding .online {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.finding .error:empty {
+  display: none;
+}
+/* Still looking, on another page: a bar along the bottom with Cancel. */
+.seekbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 6;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.seekbar[hidden] {
+  display: none;
+}
+.seekbar a {
+  color: inherit;
+}
+.seekbar button {
+  min-height: 32px;
+  padding: 2px 12px;
+  font-size: 13px;
+}
+
 /* Landscape phones: two columns, the logo and your name on the left, the buttons on the right. */
 @media (orientation: landscape) and (max-height: 560px) {
   #app.home {
@@ -1681,7 +1781,8 @@ body.gl3d .dcube.can {
   .brand .logo {
     width: clamp(40px, 14dvh, 96px);
   }
-  .storage-note {
+  .storage-note,
+  .home .online {
     grid-column: 1 / 3;
   }
 }

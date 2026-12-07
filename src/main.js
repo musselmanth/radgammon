@@ -1,6 +1,7 @@
 // Front-end entry: a tiny router between the home screen (create / join / saved sessions / play
-// the computer), a session at /s/CODE (see session.js) and the game against the computer at /cpu
-// (session.js with local.js).
+// the computer / play someone online), a session at /s/CODE (see session.js), the game against the
+// computer at /cpu (session.js with local.js) and the wait for an opponent at /find (lobby.js).
+// The lobby connection stays open throughout, for the online counts and the search.
 import './styles.css';
 import { applyTheme } from './themes.js';
 import { createSession } from './net.js';
@@ -11,6 +12,7 @@ import { installSheet } from './install.js';
 import { fullscreenButton } from './fullscreen.js';
 import { openSettings } from './settings.js';
 import { icon } from './dom.js';
+import * as sound from './sound.js';
 import './sync.js'; // keeps name, games and settings synced across devices (when set up)
 import { sessionScreen } from './session.js';
 import { savedLocal, startLocal, forgetLocal } from './local.js';
@@ -18,18 +20,41 @@ import { LEVELS } from './bot/engine.js';
 import { pref, setPref } from './store.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
+import { FORMATS } from '../shared/matchmaking.js';
+import {
+  startLobby,
+  setStatus,
+  seek,
+  cancelSeek,
+  seekPrefs,
+  lobbyState,
+  onLobbyChange,
+  countsText,
+  seekText,
+} from './lobby.js';
 
 applyTheme(); // the chosen colour theme, before anything is drawn
 const app = document.getElementById('app');
 
 let current = null; // the open session screen, so it can be closed when leaving
+let leave = null; // stops the open home or waiting screen's updates
 
 /** Show the screen for the current URL. */
 function route() {
   current?.close();
   current = null;
+  leave?.();
+  leave = null;
   const code = parseCode(location.pathname.match(/^\/s\/([^/]+)/)?.[1]);
   const cpu = location.pathname === '/cpu'; // the game against the computer (local.js)
+  const find = location.pathname === '/find'; // waiting for an opponent
+  setStatus(code ? 'playing' : cpu ? 'computer' : find ? 'waiting' : 'home');
+  // Opening another game while looking for an opponent stops looking (a match found would pull
+  // you out of it); playing the computer while you wait is fine.
+  if (code && seekPrefs().active) {
+    cancelSeek();
+    tell('Stopped looking for an opponent', 'You opened a game, so the search for an opponent has stopped.');
+  }
   // Game sessions are private links: keep them out of search results.
   robots.content = code || cpu ? 'noindex, nofollow' : 'index, follow';
   document.title = code
@@ -41,6 +66,8 @@ function route() {
   if (code) current = sessionScreen(app, code, go);
   else if (cpu && savedLocal()) current = sessionScreen(app, 'CPU', go, { local: true });
   else if (cpu) go('/');
+  else if (find && seekPrefs().active) findScreen();
+  else if (find) go('/');
   else homeScreen();
 }
 const robots = document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'robots' }));
@@ -367,6 +394,177 @@ function computerSheet(name) {
   const s = sheet('Play the computer', form);
 }
 
+/** A turn timer in words: "No timer", "30 s", "1 min". */
+const timerText = (t) => (!t ? 'No timer' : t < 60 ? `${t} s` : `${t / 60} min`);
+
+/**
+ * The Play someone online sheet: tick every format and timer you'd play (remembered); you're
+ * paired with someone who ticked at least one of each of the same, playing the longest you share.
+ */
+function findSheet() {
+  const prefs = seekPrefs();
+  const chosen = { formats: new Set(prefs.formats), timers: new Set(prefs.timers) };
+  /** A row of on/off chips, one per value. */
+  const chips = (key, values, label, text) =>
+    h(
+      'div',
+      { class: 'optchips', role: 'group', 'aria-label': label },
+      values.map((v) => {
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            class: 'optchip',
+            'aria-pressed': String(chosen[key].has(v)),
+            onclick: () => {
+              if (chosen[key].has(v)) chosen[key].delete(v);
+              else chosen[key].add(v);
+              b.setAttribute('aria-pressed', String(chosen[key].has(v)));
+              error.textContent = '';
+            },
+          },
+          text(v),
+        );
+        return b;
+      }),
+    );
+  const error = h('p', { class: 'error', role: 'alert' });
+  const form = h(
+    'form',
+    {
+      class: 'sheetform findform',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const formats = FORMATS.filter((f) => chosen.formats.has(f));
+        const timers = TIMER_OPTIONS.filter((t) => chosen.timers.has(t));
+        if (!formats.length || !timers.length)
+          return (error.textContent = 'Pick at least one format and one timer');
+        seek({ formats, timers });
+        s.close();
+        if (location.pathname !== '/find') go('/find');
+      },
+    },
+    h(
+      'p',
+      { class: 'note' },
+      "Pick everything you'd play. You're paired with someone who picked at least one of the same formats and timers, and play the longest you both picked.",
+    ),
+    h('h3', {}, 'Format'),
+    chips('formats', FORMATS, 'Formats', (f) => (f === 'tally' ? 'Points tally' : `Match to ${f}`)),
+    h('h3', {}, 'Turn timer'),
+    chips('timers', TIMER_OPTIONS, 'Turn timers', timerText),
+    h('p', { class: 'note' }, 'Chat is off in games with strangers; the reactions still work.'),
+    error,
+    h('button', { type: 'submit', class: 'primary' }, prefs.active ? 'Update search' : 'Find an opponent'),
+  );
+  const s = sheet('Play someone online', form);
+}
+
+/** A found game's options in words: "a match to 7, no timer". */
+function optionsText(o) {
+  const format = o.mode === 'match' ? `a match to ${o.matchLength}` : 'a points tally';
+  return `${format}, ${o.timer ? `${timerText(o.timer)} per turn` : 'no timer'}`;
+}
+
+/**
+ * A match was found (lobby.js): save the seat and go to the game. A game against the computer
+ * under way is already saved, to carry on with later.
+ */
+function matched(msg) {
+  const fromComputer = location.pathname === '/cpu';
+  saveSession(msg.code, { token: msg.token, seat: msg.seat, opponent: msg.opponent, score: null });
+  go(`/s/${msg.code}`);
+  sound.yourTurn();
+  tell(
+    `Match found: ${msg.opponent}`,
+    `You're playing ${optionsText(msg.options)}.` +
+      (fromComputer ? ' Your game against the computer is saved: carry on with it any time.' : ''),
+  );
+}
+
+/**
+ * The waiting screen (/find) while looking for an opponent: what you asked for, how long you've
+ * waited, who's online; change the choices, cancel, or play the computer meanwhile (the search
+ * carries on, and a match found saves that game for later).
+ */
+function findScreen() {
+  app.className = 'home finding';
+  const what = h('p', { class: 'seekwhat' });
+  const waited = h('p', { class: 'note waited' });
+  const online = h('p', { class: 'note online' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const draw = () => {
+    const st = lobbyState();
+    if (!st.seeking) return go('/'); // cancelled (e.g. from another tab)
+    what.textContent = seekText(st.seek);
+    online.textContent = st.counts ? countsText(st.counts) : 'Connecting…';
+    error.textContent = st.error ?? '';
+    const secs = Math.max(0, Math.round((Date.now() - (st.since ?? st.seek.at)) / 1000));
+    waited.textContent = `Waiting ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  };
+  const local = savedLocal();
+  app.replaceChildren(
+    h('div', { class: 'corner' }, fullscreenButton()),
+    h(
+      'header',
+      { class: 'brand' },
+      h('span', { class: 'pulse big', 'aria-hidden': 'true' }),
+      h('h1', {}, 'Looking for an opponent…'),
+      what,
+      waited,
+      online,
+      error,
+    ),
+    h(
+      'div',
+      { class: 'actions' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'bigbtn primary',
+          onclick: () => {
+            const n = cleanName(savedName());
+            if (!n) return go('/');
+            if (local) go('/cpu');
+            else computerSheet(n);
+          },
+        },
+        local
+          ? `Continue vs. ${local.session.seats[1].name}, ${local.session.series.points[0]}–${local.session.series.points[1]}`
+          : 'Play the computer while you wait',
+      ),
+      h('button', { type: 'button', class: 'bigbtn', onclick: () => findSheet() }, 'Change what you’d play'),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'bigbtn',
+          onclick: () => {
+            cancelSeek();
+            go('/');
+          },
+        },
+        'Cancel',
+      ),
+    ),
+    h(
+      'p',
+      { class: 'note storage-note' },
+      local
+        ? "Keep playing the computer meanwhile: when a match is found you're taken to it, and the computer game is saved for later."
+        : "Play the computer meanwhile: when a match is found you're taken to it, and the computer game is saved for later.",
+    ),
+  );
+  draw();
+  const stop = onLobbyChange(draw);
+  const clock = setInterval(draw, 1000);
+  leave = () => {
+    stop();
+    clearInterval(clock);
+  };
+}
+
 /** The Join sheet: a code (or a link), then Join. */
 function joinSheet() {
   const code = h('input', {
@@ -406,7 +604,13 @@ function joinSheet() {
  * settings and full screen buttons sit in the top right corner, in space kept clear for them.
  */
 function homeScreen() {
+  leave?.(); // (redrawn in place, e.g. after a sync)
   app.className = 'home';
+  // Who's around: online, in a game, looking for a match (lobby.js).
+  const online = h('p', { class: 'note online', 'aria-live': 'polite' });
+  const drawOnline = () => (online.textContent = countsText());
+  drawOnline();
+  leave = onLobbyChange(drawOnline);
   const name = h('input', { id: 'name', maxlength: 20, autocomplete: 'nickname', value: savedName() });
   const error = h('p', { class: 'error', role: 'alert' });
 
@@ -496,6 +700,16 @@ function homeScreen() {
         const n = takeName();
         if (n) newGameSheet(n);
       }),
+      big(
+        'Play someone online',
+        '',
+        () => {
+          if (!takeName()) return;
+          if (seekPrefs().active) go('/find');
+          else findSheet();
+        },
+        seekPrefs().active ? h('span', { class: 'pulse', 'aria-hidden': 'true' }) : null,
+      ),
       big('Join a game', '', () => takeName() && joinSheet()),
       big('Play the computer', '', () => {
         const n = takeName();
@@ -518,6 +732,7 @@ function homeScreen() {
           )
         : null,
     ),
+    online,
     // Where things are kept, and how to have them on other devices too.
     h(
       'p',
@@ -541,7 +756,8 @@ registerServiceWorker();
 window.addEventListener('radgammon:synced', () => {
   applyTheme(); // the theme may have been changed on another device
   window.dispatchEvent(new CustomEvent('radgammon:theme'));
-  if (!current) homeScreen();
+  if (!current && location.pathname === '/') homeScreen();
 });
-onInstallChange(() => !current && homeScreen()); // installed, or the browser now offers it
+onInstallChange(() => !current && location.pathname === '/' && homeScreen()); // installed, or now offered
+startLobby({ go, onMatched: matched });
 route();

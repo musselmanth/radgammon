@@ -379,8 +379,9 @@ export const STEPS_PER_SECOND = 1 / STEP;
  * Add a slide to a die's track: after holding still for `hold` steps, it slides from where the
  * track ends to (x, y) on the board, lifting a little (over the bar), keeping its orientation.
  * With no track yet, `start` ({ pos, quat }: where it is now, drawn orientation) begins one.
+ * `lift`: how high it rises on the way (die-lengths); `soft`: quieter (tidying up after a throw).
  */
-export function addSlide(track, { start, x, y, hold = 0 }) {
+export function addSlide(track, { start, x, y, hold = 0, lift = 0.6, soft = false }) {
   const pos = track ? Array.from(track.pos) : [start.pos.x, start.pos.y, start.pos.z];
   const quat = track ? Array.from(track.quat) : [start.quat.x, start.quat.y, start.quat.z, start.quat.w];
   const k = pos.length - 3;
@@ -396,14 +397,15 @@ export function addSlide(track, { start, x, y, hold = 0 }) {
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; // ease in and out
-    push(x0 + (x - x0) * e, y0 + (y - y0) * e, z0 + (0.5 - z0) * e + Math.sin(Math.PI * u) * 0.6);
+    push(x0 + (x - x0) * e, y0 + (y - y0) * e, z0 + (0.5 - z0) * e + Math.sin(Math.PI * u) * lift);
   }
   // Sounds: the slide scrapes along (rumble) and ends with a soft tap as it's set down.
   const steps = pos.length / 3;
   const roll = new Float32Array(steps);
   if (track?.roll) roll.set(track.roll);
-  for (let i = steps - n; i < steps; i++) roll[i] = 0.45 * Math.sin((Math.PI * (i - (steps - n))) / n);
-  const events = [...(track?.events ?? []), { step: steps - 1, kind: 'slide', s: 2 }];
+  for (let i = steps - n; i < steps; i++)
+    roll[i] = (soft ? 0.2 : 0.45) * Math.sin((Math.PI * (i - (steps - n))) / n);
+  const events = [...(track?.events ?? []), { step: steps - 1, kind: 'slide', s: soft ? 1 : 2 }];
   return {
     pos: Float32Array.from(pos),
     quat: Float32Array.from(quat),
