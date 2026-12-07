@@ -6,12 +6,17 @@
  * nothing is lost and devices syncing at the same moment can't undo each other.
  *
  * The data: { name: { value, at }, prefs: { [setting]: { value, at } },
- *             sessions: { [code]: { token, seat, opponent, score, at, ended } } }
- * A session the player ended stays in the list marked `ended`, so syncing removes it everywhere.
+ *             sessions: { [code]: { token, seat, opponent, score, at, over, ended } } }
+ * `over`: ended by a player, kept to look back at. `ended`: gone; it stays in the list marked
+ * so syncing removes it everywhere.
  */
 import { CODE_RE, cleanName } from './protocol.js';
 
-export const SYNC_PREFS = ['autoConfirm', 'singleTap', 'sound']; // settings that sync
+export const SYNC_PREFS = ['autoConfirm', 'singleTap', 'sound', 'theme']; // settings that sync
+
+/** Whether `v` is a value setting `k` can have: the colour theme is a short id, the rest on/off. */
+export const prefValue = (k, v) =>
+  k === 'theme' ? typeof v === 'string' && /^[a-z]{1,16}$/.test(v) : typeof v === 'boolean';
 export const SYNC_SESSIONS = 60; // saved games kept, the most recently played
 export const SYNC_CODE_LENGTH = 8;
 
@@ -29,7 +34,7 @@ export function cleanSync(d) {
   if (name) out.name = { value: name, at: time(d.name.at) };
   for (const k of SYNC_PREFS) {
     const p = d.prefs?.[k];
-    if (p && typeof p.value === 'boolean') out.prefs[k] = { value: p.value, at: time(p.at) };
+    if (p && prefValue(k, p.value)) out.prefs[k] = { value: p.value, at: time(p.at) };
   }
   for (const [code, s] of Object.entries(d.sessions ?? {})) {
     if (!CODE_RE.test(code) || !s || typeof s.token !== 'string' || ![0, 1].includes(s.seat)) continue;
@@ -39,6 +44,7 @@ export function cleanSync(d) {
       opponent: short(s.opponent, 20),
       score: short(s.score, 20),
       at: time(s.at),
+      ...(s.over === true ? { over: true } : {}),
       ...(s.ended === true ? { ended: true } : {}),
     };
   }

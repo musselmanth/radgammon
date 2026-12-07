@@ -53,9 +53,10 @@ function diceTray(dir) {
     /**
      * Show `values` (1 or 2 dice; [] hides), thrown when `roll`. used[i]: die i fully used.
      * seats[i]: die i's colour (default `seat`). from: the second die slides in from another die
-     * (the first turn: the losing opening die joins the winner's), see gfx.js.
+     * (the first turn: the losing opening die joins the winner's), see gfx.js. free: thrown
+     * anywhere in the half, not kept to the middle band (there's no move to make).
      */
-    set(values, { seat, seats, roll, used = [], left = null, from = null, active = -1 }) {
+    set(values, { seat, seats, roll, free = false, used = [], left = null, from = null, active = -1 }) {
       el.hidden = !values.length;
       dice.forEach((d, i) => {
         d.el.hidden = i >= values.length;
@@ -63,6 +64,7 @@ function diceTray(dir) {
           const slideIn = i === 1 && from;
           d.set(values[i], {
             roll: roll && !slideIn,
+            free,
             seat: seats?.[i] ?? seat,
             used: used[i],
             active: i === active, // the die single-tap moves use
@@ -270,6 +272,8 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
             }
           : null,
         roll: rolled.has(g.turn),
+        // No move to make: no destination badges to keep clear, so the dice may land anywhere.
+        free: !g.plays?.some((p) => p.length),
         used: isDouble ? [false, false].map(() => g.played.length === 4) : used,
         // single-tap: glow the die being used (doubles: both are the same, glow the first)
         active:
@@ -291,21 +295,6 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     buttons.right.replaceChildren();
     if (v.canDouble) buttons.right.append(button(`Double`, 'double', onDouble));
     if (v.canRoll) buttons.right.append(button('Roll', 'roll primary', onRoll));
-    if (v.canMove && v.singleTap) {
-      // Which die single-tap moves use: tap the other to use it first.
-      const values = [...new Set(legalNext(g).map((m) => m.die))].sort((a, b) => b - a);
-      if (values.length > 1) {
-        for (const d of values) {
-          const b = button(String(d), `diepick${d === activeDie ? ' on' : ''}`, () => {
-            activeDie = d;
-            render();
-          });
-          b.setAttribute('aria-label', `Move by ${d}`);
-          b.setAttribute('aria-pressed', String(d === activeDie));
-          buttons.left.append(b);
-        }
-      }
-    }
     if (v.canMove) {
       const undo = button('↶', 'undo', onUndo, v.canUndo);
       undo.title = 'Undo';
@@ -321,9 +310,9 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
    * for the bottom ones), so the die's number always shows.
    */
   function tuckBadges() {
-    const dice = [...el.querySelectorAll('.dicetray:not([hidden]) .die')]
-      .map((d) => d.getBoundingClientRect())
-      .filter((r) => r.width);
+    const dice = Object.values(trays)
+      .flatMap((t) => t.dice.map((d) => d.rect()))
+      .filter(Boolean);
     for (const b of el.querySelectorAll('.point .badge')) {
       b.style.translate = '';
       const r = b.getBoundingClientRect();
@@ -337,6 +326,7 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     }
   }
   window.addEventListener('resize', () => requestAnimationFrame(tuckBadges));
+  el.addEventListener('diceland', tuckBadges); // thrown dice come to rest where they land
 
   /**
    * The doubling cube on the bar: in the middle when nobody owns it (showing 64), at the owner's
@@ -366,7 +356,13 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
       // Single-tap: tapping a checker moves it by the chosen die (the usual way in backgammon apps).
       // The lit destinations only show where checkers would land; tapping them does nothing, so a
       // spot that's both always means "move this checker".
-      const m = tapMoves.find((x) => x.from === pt);
+      // A checker that can't move by the chosen die but can by the other: switch to that die and
+      // move it by that.
+      let m = tapMoves.find((x) => x.from === pt);
+      if (!m) {
+        m = legalNext(view.game).find((x) => x.from === pt);
+        if (m) activeDie = m.die;
+      }
       if (m) onMoves([m]);
       return;
     }
@@ -381,10 +377,29 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     render();
   }
 
+  /**
+   * Single-tap: a tap on one of your dice (where it landed) makes it the die moves use. Returns
+   * whether the tap was on a die that could be chosen.
+   */
+  function pickDie(x, y) {
+    if (!view?.singleTap || !view.canMove) return false;
+    const i = trays.right.dice.findIndex((d) => d.hit(x, y)); // your dice are on the right half
+    if (i < 0) return false;
+    const d = view.game.dice[i];
+    if (!legalNext(view.game).some((m) => m.die === d)) return false;
+    if (d !== activeDie) {
+      activeDie = d;
+      sound.pick();
+      render();
+    }
+    return true;
+  }
+
   el.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || e.target.closest('button, .overlay > *')) return;
     press?.ghost?.remove(); // a press that ended off the board never got its pointerup
     press = null;
+    if (pickDie(e.clientX, e.clientY)) return;
     const pt = ptAt(e.clientX, e.clientY);
     if (pt === null) return;
     press = { pt, x: e.clientX, y: e.clientY, drag: false, ghost: null, id: e.pointerId };

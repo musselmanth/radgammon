@@ -3,7 +3,8 @@
  *   GET  /api/health              -> "ok"
  *   POST /api/session             { name, options } -> { code, seat, token }: create a session
  *   GET  /api/session/:code/ws    -> WebSocket to that session's Durable Object
- *   POST /api/session/:code/end   { token } -> { ok }: a player ends the session for both
+ *   POST /api/session/:code/end   { token } -> { ok, deleted }: a player ends the session for both
+ *                                 (kept read-only; deleted if nobody else ever joined)
  *   POST /api/sync/start          { data } -> { code, data }: start syncing a player's devices
  *   POST /api/sync                { code, data } -> { data }: merge in a device's, get everything
  * The Session Durable Object (one per code) stores the session, talks to both players over
@@ -121,13 +122,24 @@ export class Session extends DurableObject {
   }
 
   /**
-   * RPC from the Worker: a player (by their seat token) ends the session for both. Anyone still
-   * connected is told who left and sent home; then it's deleted. { ok } | { gone } | { error }.
+   * RPC from the Worker: a player (by their seat token) ends the session for both. Once both
+   * players have joined it's kept, read-only, so both can still look at the board and the
+   * scoreboard; anyone connected sees it end. A session nobody else joined is deleted (anyone
+   * connected is sent home). { ok, deleted } | { gone } | { error }.
    */
   async end(token) {
     if (!this.session) return { gone: true };
     const seat = S.seatForToken(this.session, token);
     if (seat === null) return { error: 'Not a player in this session' };
+    if (this.session.seats[1]) {
+      const r = S.endSession(this.session, seat, { now: Date.now() });
+      if (r.session !== this.session) {
+        this.session = S.logEvents(r.session, r.events);
+        await this.save();
+        this.broadcast(r.events);
+      }
+      return { ok: true, deleted: false };
+    }
     const by = this.session.seats[seat].name;
     for (const ws of this.ctx.getWebSockets()) {
       send(ws, { type: 'ended', by, seat });
@@ -139,7 +151,7 @@ export class Session extends DurableObject {
     }
     this.session = null;
     await this.ctx.storage.deleteAll();
-    return { ok: true };
+    return { ok: true, deleted: true };
   }
 
   /** A WebSocket from a player. They identify themselves with a 'hello' message. */
@@ -183,8 +195,16 @@ export class Session extends DurableObject {
 
     if (msg.type === 'hello') {
       const found = S.seatForToken(this.session, msg.token);
-      if (found === null)
-        return send(ws, { type: 'seats', seats: S.seatsInfo(this.session, this.connected()) });
+      if (found === null && this.session.ended)
+        return send(ws, { type: 'ended-view', state: S.endedView(this.session, this.connected(), now) });
+      if (found === null) {
+        // Not seated: the seats, plus a look at the table from the free seat (if there is one), to
+        // show behind the "your name" prompt.
+        const connected = this.connected();
+        const free = this.session.seats.findIndex((x) => !x);
+        const preview = free >= 0 ? S.viewFor(this.session, free, connected, now) : null;
+        return send(ws, { type: 'seats', seats: S.seatsInfo(this.session, connected), preview });
+      }
       const renamed = S.rename(this.session, found, msg.name); // they may have changed their name
       if (renamed !== this.session) {
         this.session = renamed;
@@ -224,6 +244,12 @@ export class Session extends DurableObject {
         this.session = S.logEvents(r.session, r.events);
         await this.save();
         return this.broadcast(r.events, { ackWs: ws, ack: msg.seq });
+      }
+      case 'pause': {
+        const r = S.pause(this.session, seat, msg.what, { now });
+        this.session = S.logEvents(r.session, r.events);
+        await this.save();
+        return this.broadcast(r.events);
       }
       case 'ready': {
         const r = S.ready(this.session, seat, { options: msg.options, now });
@@ -323,7 +349,9 @@ export class Session extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === skip) continue;
       const seat = ws.deserializeAttachment()?.seat ?? null;
-      if (seat === null) send(ws, { type: 'seats', seats: S.seatsInfo(this.session, connected) });
+      if (seat === null && this.session.ended)
+        send(ws, { type: 'ended-view', state: S.endedView(this.session, connected, now) });
+      else if (seat === null) send(ws, { type: 'seats', seats: S.seatsInfo(this.session, connected) });
       else {
         const msg = { type: 'state', state: S.viewFor(this.session, seat, connected, now), events };
         if (ws === ackWs && ack !== undefined) msg.ack = ack;

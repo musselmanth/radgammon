@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as sound from './sound.js';
+import { theme } from './themes.js';
 import {
   SIDES,
   shellGeometry,
@@ -34,8 +35,7 @@ const SIDE_UP = [
   [0, 0],
   [0, Math.PI],
 ];
-const DIE_TINT = [0xff9cc6, 0x86e8ff]; // seat 0 pink, seat 1 cyan
-const CHECKER_COLOR = [0xff3b8a, 0x22e4ff];
+// Seat colours come from the colour theme (themes.js): checkers, dice tints and the frame.
 const CHECKER_THICKNESS = 0.2; // of its diameter
 
 /** The orientation that turns side i (in BoxGeometry order) up, turned `yaw` radians on the board. */
@@ -116,16 +116,15 @@ function resources() {
     for (const t of cubeMaps) t.redraw();
     for (const sc of allScenes) sc.request();
   });
-  const checkerMat = (seat, faded) =>
+  // Deep, saturated acrylic lit from within by the theme's glow colour (not pastel candy).
+  const checkerMat = (faded) =>
     new THREE.MeshPhysicalMaterial({
-      color: CHECKER_COLOR[seat],
-      emissive: CHECKER_COLOR[seat],
-      emissiveIntensity: 0.12,
-      envMapIntensity: 0.6,
-      roughness: 0.3,
+      emissiveIntensity: 0.2,
+      envMapIntensity: 0.22, // strong reflections wash the colour out to pastel
+      roughness: 0.25,
       metalness: 0,
       clearcoat: 1,
-      clearcoatRoughness: 0.08,
+      clearcoatRoughness: 0.06,
       transparent: faded,
       opacity: faded ? 0.25 : 1,
     });
@@ -135,22 +134,41 @@ function resources() {
     cubeMaps,
     checkerGeo: checkerGeometry(),
     // per seat: normal, faded (picked up and being dragged elsewhere), glowing (picked up)
-    checkerMats: [0, 1].map((seat) => {
-      const glow = checkerMat(seat, false);
-      glow.emissiveIntensity = 0.55;
-      return [checkerMat(seat, false), checkerMat(seat, true), glow];
+    checkerMats: [0, 1].map(() => {
+      const glow = checkerMat(false);
+      glow.emissiveIntensity = 0.7;
+      return [checkerMat(false), checkerMat(true), glow];
     }),
     // satin, not glossy: seen from above, long flat tops would mirror the light and go silver
     frameMat: new THREE.MeshPhysicalMaterial({
-      color: 0x34216f,
       roughness: 0.6,
       clearcoat: 0.25,
       clearcoatRoughness: 0.5,
       envMapIntensity: 0.3,
     }),
   };
+  recolour();
   return res;
 }
+
+/** Colour the shared materials for the theme, and the dice; redraw every board. */
+function recolour() {
+  const t = theme();
+  res.checkerMats.forEach((mats, seat) => {
+    for (const m of mats) {
+      // Darker than the theme's body colour: under the bright board lights, tone mapping fades
+      // bright saturated colours towards white (pastel); dimmer bodies stay deep and saturated.
+      m.color.set(t.checkers[seat].body).multiplyScalar(0.55);
+      m.emissive.set(t.checkers[seat].glow);
+    }
+  });
+  res.frameMat.color.set(t.frame);
+  for (const sc of allScenes) {
+    for (const d of sc.dice) d.recolour();
+    sc.request();
+  }
+}
+window.addEventListener('radgammon:theme', () => res && recolour());
 
 // ---- One scene per board ----
 
@@ -361,13 +379,24 @@ function sceneFor(board) {
        * so its walls are the real frame (the bar, the rim, the tray's wall).
        */
       const pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
+      // The band across the middle between the points' tips: the dice stay in it, off the points.
+      const tips = (sel, edge) =>
+        [...board.querySelectorAll(sel)].map((t) => t.getBoundingClientRect()[edge]);
+      const yOf = (clientY) => (-(clientY - box.top - box.height / 2) - hy) / s;
+      const topTips = Math.max(...tips('.point.top .tri', 'bottom'));
+      const bottomTips = Math.min(...tips('.point.bottom .tri', 'top'));
+      // (Not when there's no move to make: nothing to keep clear, so they land anywhere.)
+      const band =
+        isFinite(topTips) && isFinite(bottomTips) && !list.some((t) => t.free)
+          ? { y0: yOf(bottomTips), y1: yOf(topTips) }
+          : null;
       const arenaFor = (h) => {
         const [cx] = sc.toWorld(h, box);
         const ox = (cx - hx) / s;
         const hw = h.width / 2 / s;
         const top = (box.height / 2 - pad - hy) / s; // the board's playing area, top and bottom
         const bottom = (-box.height / 2 + pad - hy) / s;
-        return { x0: ox - hw, x1: ox + hw, y0: bottom, y1: top };
+        return { x0: ox - hw, x1: ox + hw, y0: bottom, y1: top, band };
       };
       const obstacles = sc.obstacles(hx, hy, s);
       let steps = 0;
@@ -381,34 +410,36 @@ function sceneFor(board) {
         );
         thrown.forEach((t, i) => (t.track = sim.tracks[i]));
         steps = sim.steps;
+        // Where and when the dice come to rest (for the doubles celebration).
+        const ends = sim.tracks.map((t) => [t.pos.at(-3), t.pos.at(-2)]);
+        const mx = ends.reduce((a, e) => a + e[0], 0) / ends.length;
+        const my = ends.reduce((a, e) => a + e[1], 0) / ends.length;
+        announce('dice', { x: hx + mx * s, y: hy + my * s }, (steps / STEPS_PER_SECOND) * 800, {
+          values: thrown.map((t) => t.value),
+          mine: !!tray.closest('.mid.right'),
+        });
       }
       for (const t of list.filter((x) => x.kind === 'throwSlide')) {
         const other = t.from.die.slot.closest('.mid')?.getBoundingClientRect() ?? half;
         t.track = throwDice([t.value], arenaFor(other), t.from.dir, obstacles).tracks[0];
       }
-      // Then each die slides to its own slot (beside the buttons in the middle of this half), so a
-      // die never ends up under Undo, Confirm or the die picker. A die thrown on the other half
-      // first (the opening roll) is slid across the same way; one already resting there is too.
-      const slotAt = (t) => {
-        const r = t.die.slot.getBoundingClientRect();
-        if (!r.width) return null;
-        const [x, y] = sc.toWorld(r, box);
-        return { x: (x - hx) / s, y: (y - hy) / s };
-      };
-      list.forEach((t, i) => {
-        const target = slotAt(t);
-        const lift = 0.6 + i * 0.7; // the second rides higher, so two dice crossing don't meet
-        if (t.kind === 'throw') {
-          if (target && t.track) t.track = addSlide(t.track, { ...target, hold: 18, lift, soft: true });
-        } else if (t.kind === 'throwSlide') {
-          if (target) t.track = addSlide(t.track, { ...target, hold: 12, lift });
-        } else {
+      // Where this tray's first die ends up: the slid-in die comes to rest beside it.
+      const first = sc.diceBySlot.get(tray.querySelector('.die'));
+      const firstEntry = list.find((t) => t.die === first && t.track);
+      const anchor = firstEntry
+        ? { x: firstEntry.track.pos.at(-3), y: firstEntry.track.pos.at(-2) }
+        : first?.localPose(hx, hy, s)?.pos;
+      for (const t of list.filter((x) => x.kind === 'slide' || x.kind === 'throwSlide')) {
+        const a = anchor ?? { x: 0, y: 0 };
+        // Beside it along the board (towards the middle of the half), so it stays off the points.
+        const target = { x: a.x + (a.x > 0 ? -1.3 : 1.3), y: a.y + (Math.random() - 0.5) * 0.3 };
+        if (t.kind === 'throwSlide') t.track = addSlide(t.track, { ...target, hold: 12 });
+        else {
           const start = t.from.die.localPose(hx, hy, s);
-          t.track = start && target ? addSlide(null, { start, ...target, hold: steps + 6, lift }) : null;
+          t.track = start ? addSlide(null, { start, ...target, hold: steps + 6 }) : null;
           t.from.die.hide(); // its own slot is gone: this die takes over drawing it
         }
-        if (t.track) t.track.toSlot = !!target;
-      });
+      }
       // Its sounds, panned by where on the board each impact happens.
       const panOf = (track) => (step) => {
         const k = Math.min(step, track.pos.length / 3 - 1) * 3;
@@ -517,8 +548,30 @@ function sceneFor(board) {
     // arrives, not at the same moment.
     const isHit = ([c, from]) => c.bar && !from.bar;
     let arrive = 0;
-    for (const m of moves) if (!isHit(m)) arrive = Math.max(arrive, slide(m[0], m[1].shown, now));
-    for (const m of moves) if (isHit(m)) slide(m[0], m[1].shown, now, { delay: arrive * 0.9, hit: true });
+    for (const [c, from] of moves) {
+      if (isHit([c, from])) continue;
+      const dur = slide(c, from.shown, now);
+      arrive = Math.max(arrive, dur);
+      if (c.edge && !from.edge) announce('off', c, dur, { seat: c.seat }); // borne off
+    }
+    for (const m of moves) {
+      if (!isHit(m)) continue;
+      slide(m[0], m[1].shown, now, { delay: arrive * 0.9, hit: true });
+      announce('hit', m[1].shown, arrive * 0.9, { seat: m[0].seat }); // where the blot was
+    }
+  }
+
+  /**
+   * Tell the page about a moment the effects celebrate (fx.js, via session.js): 'hit' (seat: the
+   * one hit), 'off' (a checker borne off), 'dice' (thrown dice coming to rest: values, mine), at
+   * the world point `p`, `at` ms from now.
+   */
+  function announce(kind, p, at, extra) {
+    const box = sc.canvas.getBoundingClientRect();
+    const detail = { kind, at, board, ...extra };
+    detail.x = box.left + box.width / 2 + p.x;
+    detail.y = box.top + box.height / 2 - p.y;
+    window.dispatchEvent(new CustomEvent('radgammon:fx', { detail }));
   }
 
   /** The pose to draw checker `c` in at `now`, following its slide if it has one. */
@@ -703,14 +756,17 @@ export function createDie3d(slot) {
   let value = null;
   let seat = null;
   let used = false;
-  let active = false; // single-tap moves are using this die: it glows
+  let active = false; // single-tap moves are using this die: it glows, with a ring around it
+  let ring = null; // that ring, lying on the board around the die
+  let onScreen = null; // where it was last drawn, in page coordinates: { x, y, s }
   let track = null; // the throw being played back (or finished), in die-lengths around the half
   let start = 0;
+  let landed = true; // whether its throw has finished (to say so once when it does)
   let placed = false; // drawn somewhere already (so a moved slot is glided to, not jumped to)
   const rest = new THREE.Quaternion(); // the resting orientation when sitting on the slot
   const p = new THREE.Vector3();
   const q = new THREE.Quaternion();
-  const die = { slot, place, play, localPose, hide };
+  const die = { slot, place, play, localPose, hide, recolour: () => applyLook() };
 
   /** Where it's drawn now, in die-lengths around (hx, hy), and its drawn orientation; or null. */
   function localPose(hx, hy, s) {
@@ -742,7 +798,16 @@ export function createDie3d(slot) {
     outer.castShadow = true;
     group = new THREE.Group();
     group.add(outer, new THREE.Mesh(res.dieInner, materials[1]));
-    sc.scene.add(group);
+    // The single-tap ring: a bright band with a soft outer halo (gradient-free, no filters).
+    ring = new THREE.Group();
+    const band = (r0, r1, opacity) =>
+      new THREE.Mesh(
+        new THREE.RingGeometry(r0, r1, 48),
+        new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity, depthWrite: false }),
+      );
+    ring.add(band(0.8, 0.9, 0.95), band(0.9, 1.05, 0.3));
+    ring.visible = false;
+    sc.scene.add(group, ring);
     applyLook();
   }
 
@@ -750,8 +815,9 @@ export function createDie3d(slot) {
   function applyLook() {
     if (!materials) return;
     // A used die is dimmed, not see-through: transparent, its dark inner box would show through.
-    materials[0].color.setHex(DIE_TINT[seat ?? 0]).multiplyScalar(used ? 0.16 : 1);
-    materials[0].emissive.setHex(active ? DIE_TINT[seat ?? 0] : 0x000000);
+    const tint = theme().dice[seat ?? 0];
+    materials[0].color.set(tint).multiplyScalar(used ? 0.16 : 1);
+    materials[0].emissive.set(active ? tint : 0x000000);
     materials[0].emissiveIntensity = active ? 0.45 : 0;
     materials[1].color.setHex(used ? 0x05030c : 0x1d1546);
     materials[0].roughness = used ? 0.8 : 0.28; // matte: no shine to catch the eye
@@ -764,6 +830,7 @@ export function createDie3d(slot) {
   function play(t, now) {
     track = t;
     start = now;
+    landed = false;
   }
 
   /**
@@ -774,13 +841,16 @@ export function createDie3d(slot) {
     const r = slot.getBoundingClientRect();
     const shown = slot.isConnected && slot.getClientRects().length > 0 && r.width > 0;
     if (!shown) {
-      if (group) group.visible = false;
+      if (group) group.visible = ring.visible = false;
+      onScreen = null;
       return false;
     }
     if (!group) build();
     group.visible = true;
     const s = r.width;
     group.scale.setScalar(s);
+    let done = true;
+    let gliding = false;
     if (!track) {
       // On its slot; when the slot moves (the buttons beside it change), glide there.
       const [x, y] = sc.toWorld(r, box);
@@ -789,28 +859,58 @@ export function createDie3d(slot) {
       else group.position.lerp(p.set(x, y, s / 2), 0.3);
       placed = true;
       group.quaternion.copy(rest);
-      return far >= 0.5 && far <= s * 8;
+      gliding = far >= 0.5 && far <= s * 8;
+    } else {
+      // The throw is recorded around the middle of this die's half of the board (in die-lengths),
+      // which stays put whatever the dice slots do.
+      const [x, y] = sc.toWorld(slot.closest('.mid').getBoundingClientRect(), box);
+      done = poseAt(track, ((now - start) / 1000) * STEPS_PER_SECOND, p, q);
+      group.position.set(x + p.x * s, y + p.y * s, p.z * s);
+      group.quaternion.copy(q).multiply(track.fix); // physics orientation, turned so the value is up
+      placed = true;
+      // Come to rest: tell the board, so it can move destination badges clear of the die.
+      if (done && !landed) slot.closest('.board')?.dispatchEvent(new Event('diceland'));
+      landed = done;
     }
-    // The throw is recorded around the middle of this die's half of the board (in die-lengths),
-    // which stays put whatever the dice slots do.
-    const [x, y] = sc.toWorld(slot.closest('.mid').getBoundingClientRect(), box);
-    const done = poseAt(track, ((now - start) / 1000) * STEPS_PER_SECOND, p, q);
-    group.position.set(x + p.x * s, y + p.y * s, p.z * s);
-    group.quaternion.copy(q).multiply(track.fix); // physics orientation, turned so the value is up
-    placed = true;
-    if (done && track.toSlot) {
-      // Arrived on its slot: from now on it sits there (following it if the layout changes).
-      rest.copy(group.quaternion);
-      track = null;
-    }
-    return !done;
+    // The ring shows once the die has come to rest.
+    ring.visible = active && done && !used;
+    ring.position.set(group.position.x, group.position.y, 0.02 * s);
+    ring.scale.setScalar(s);
+    const g = group.position;
+    onScreen = { x: box.left + box.width / 2 + g.x, y: box.top + box.height / 2 - g.y, s };
+    return !done || gliding;
+  }
+
+  /** The die's square on the page as drawn (page coordinates), or null when it isn't shown. */
+  function rect() {
+    if (!onScreen) return null;
+    const { x, y, s } = onScreen;
+    return { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 };
+  }
+
+  /** Whether the page point (x, y) is on the die as drawn. */
+  function hit(x, y) {
+    return !!onScreen && Math.hypot(x - onScreen.x, y - onScreen.y) <= onScreen.s * 0.75;
   }
 
   return {
     slot,
     localPose, // for another die sliding in from this one
     hide,
-    set(v, { roll = false, seat: st = 0, used: u = false, dir = 1, from = null, active: a = false } = {}) {
+    hit,
+    rect,
+    set(
+      v,
+      {
+        roll = false,
+        free = false,
+        seat: st = 0,
+        used: u = false,
+        dir = 1,
+        from = null,
+        active: a = false,
+      } = {},
+    ) {
       const board = slot.closest('.board');
       if (!board) return;
       if (!sc) {
@@ -836,7 +936,7 @@ export function createDie3d(slot) {
         const tray = slot.parentElement;
         if (!sc.throws.has(tray)) sc.throws.set(tray, []);
         const kind = !from?.die ? 'throw' : from.rolled ? 'throwSlide' : 'slide';
-        sc.throws.get(tray).push({ die, value: v, dir, kind, from });
+        sc.throws.get(tray).push({ die, value: v, dir, kind, from, free });
       }
       sc.request();
     },

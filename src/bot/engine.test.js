@@ -11,7 +11,7 @@ import {
   acceptResign,
   equity,
 } from './engine.js';
-import { botStep, pointsNeeded } from './driver.js';
+import { botStep, pointsNeeded, stillValid } from './driver.js';
 import { startPosition } from '../../shared/rules.js';
 import { newGame } from '../../shared/game.js';
 import * as S from '../../worker/sessionState.js';
@@ -106,7 +106,7 @@ describe('computer opponent', () => {
       let acted = false;
       for (const seat of [0, 1]) {
         for (const msg of await botStep(s, seat, brains[seat])) {
-          if (msg.type === 'action' && s.game.phase === 'over') break; // won on the last move: no confirm
+          if (!stillValid(s, msg)) break; // e.g. the game made a forced move itself: plan again
           acted = true;
           if (msg.type === 'ready') s = S.ready(s, seat, { now }).session;
           else s = S.act(s, seat, msg.action, { now, rng }).session;

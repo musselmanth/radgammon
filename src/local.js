@@ -5,7 +5,7 @@
 // bot/driver.js with the engine in a Web Worker (bot/worker.js), with human-like pauses.
 // One game is kept at a time, saved in this browser so a reload carries on where it was.
 import * as S from '../worker/sessionState.js';
-import { botStep } from './bot/driver.js';
+import { botStep, stillValid } from './bot/driver.js';
 import { LEVELS } from './bot/engine.js';
 
 const KEY = 'radgammon.cpu'; // { session, level }
@@ -88,7 +88,7 @@ export function connectLocal({ onMessage, onStatus }) {
   let version = 0; // bumped on every change, so a computer turn in progress notices the player acting
   let closed = false;
   let busy = false;
-  let passTimer = null;
+  let passTimer = null; // the next tick (see schedule)
   const connected = [true, true];
   // Messages arrive a moment later, as from a server: the game screen notes an action as pending
   // after sending it, so its answer mustn't come back inside send().
@@ -112,6 +112,11 @@ export function connectLocal({ onMessage, onStatus }) {
       session = S.logEvents(r.session, r.events);
       return changed(r.events, seat === 0 ? msg.seq : undefined);
     }
+    if (msg.type === 'pause') {
+      const r = S.pause(session, seat, msg.what, { now });
+      session = S.logEvents(r.session, r.events);
+      return changed(r.events);
+    }
     if (msg.type === 'ready') {
       const r = S.ready(session, seat, { options: msg.options, now });
       session = S.logEvents(r.session, r.events);
@@ -130,11 +135,15 @@ export function connectLocal({ onMessage, onStatus }) {
     throw new S.SessionError('Unknown message');
   }
 
-  /** Whatever's due next: a roll with no moves passing (as the server's alarm), the computer's turn. */
+  /**
+   * Whatever's due next: a turn the game played by itself ending, or a timer running out (as the
+   * server's alarm), and the computer's turn.
+   */
   function schedule() {
     clearTimeout(passTimer);
     if (closed || !session) return;
-    if (session.autoPassAt !== null) {
+    const due = [session.autoPassAt, session.clock?.deadline].filter((t) => t !== null && t !== undefined);
+    if (due.length) {
       passTimer = setTimeout(
         () => {
           const r = S.tick(session, { now: Date.now(), rng });
@@ -142,7 +151,7 @@ export function connectLocal({ onMessage, onStatus }) {
           session = S.logEvents(r.session, r.events);
           changed(r.events);
         },
-        Math.max(0, session.autoPassAt - Date.now()),
+        Math.max(0, Math.min(...due) - Date.now()),
       );
     }
     computerTurn();
@@ -166,7 +175,7 @@ export function connectLocal({ onMessage, onStatus }) {
       await wait(Math.max(0, first - (Date.now() - began)));
       for (const [i, msg] of steps.entries()) {
         if (closed || version !== start + i) return; // the player did something meanwhile: rethink
-        if (msg.type === 'action' && session.game.phase === 'over') return; // won on the last move
+        if (!stillValid(session, msg)) return; // e.g. the game made that (forced) move itself: rethink
         handle(BOT, msg);
         acted = true;
         const next = steps[i + 1];
@@ -176,9 +185,10 @@ export function connectLocal({ onMessage, onStatus }) {
       console.error(e);
     } finally {
       busy = false;
+      // After acting (or being interrupted), see if there's more to do: e.g. it rolled, now it moves.
+      // (In finally: the returns above must come here too.)
+      if (!closed && (acted || version !== versionAt)) setTimeout(computerTurn, 0);
     }
-    // After acting (or being interrupted), see if there's more to do: e.g. it rolled, now it moves.
-    if (!closed && (acted || version !== versionAt)) setTimeout(computerTurn, 0);
   }
 
   queueMicrotask(() => {

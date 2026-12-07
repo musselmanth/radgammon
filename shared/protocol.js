@@ -11,19 +11,25 @@
  *                                         back as `ack` on the resulting state or error
  *   { type: 'ready', options }            ready for the next game (both must be); after a match the
  *                                         host includes the rematch's options (see cleanOptions)
+ *   { type: 'pause', what }               ask to pause / cancel / agree / decline / resume (both must
+ *                                         agree to pause and to resume; see worker/sessionState.js)
  *   { type: 'chat', text }                a chat message
  *   { type: 'react', emoji }              one of REACTIONS
  *   'ping'                                answered with 'pong' (keeps the connection alive)
  *
  * Server -> client (JSON):
- *   { type: 'seats', seats }              you're not seated yet: who's in each seat, who's connected
+ *   { type: 'seats', seats, preview }     you're not seated yet: who's in each seat, who's connected;
+ *                                         preview: the table as seen from the free seat (if any)
  *   { type: 'welcome', seat, token, state, chat, log }   you're seated (save the token for
  *                                         reconnecting); log: the game events so far
  *   { type: 'state', state, events, ack } the session changed; events drive sounds and animations
  *   { type: 'chat', message }             a new chat message
  *   { type: 'reaction', seat, emoji }
  *   { type: 'error', code, message, ack } code 'not-found' means the session doesn't exist
- *   { type: 'ended', by, seat }           a player ended the session (it's gone); go home
+ *   { type: 'ended', by, seat }           a player ended a session nobody else joined (it's gone)
+ *   { type: 'ended-view', state }         the session has ended and you have no seat in it: a
+ *                                         read-only look (state.you is null; see endedView)
+ * A session that ended after both joined keeps sending `state`/`welcome`, with state.ended set.
  *
  * `state` is the session as one player sees it (see worker/sessionState.js viewFor). Its game has no
  * `plays` list (that can be large); clients rebuild it with restoreGame().
@@ -37,9 +43,30 @@ export const CODE_LENGTH = 6;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 
 export const TIMER_OPTIONS = [0, 30, 60, 120]; // seconds per turn; 0 = no timer
+export const TIMEOUTS_TO_FORFEIT = 3; // timers run out this many times in a row = forfeit the game
+// Moves the game makes (a turn played by the timer, or moves with no choice about them) are shown
+// step by step: the dice roll, then each move (forced ones a bit quicker). Clocks start this much
+// later, so the replay doesn't eat into anyone's time.
+export const REPLAY_ROLL_MS = 1600;
+export const REPLAY_MOVE_MS = 550;
+export const FORCED_MOVE_MS = 350;
+
+/** Whether clients replay these events step by step: a timeout, or moves the game made. */
+export const isReplayed = (events) => events.some((e) => e.type === 'timeout' || e.forced);
+
+/** How long clients take to replay these events (0 when they aren't replayed). */
+export function replayMs(events) {
+  if (!isReplayed(events)) return 0;
+  let ms = 0;
+  for (const e of events) {
+    if (e.type === 'roll' || e.type === 'opening-roll') ms += REPLAY_ROLL_MS;
+    else if (e.type === 'move') ms += e.forced ? FORCED_MOVE_MS : REPLAY_MOVE_MS;
+  }
+  return ms;
+}
 export const NAME_MAX = 20;
 export const CHAT_MAX = 300;
-export const REACTIONS = ['😎', '😤', '😔', '😍', '😱', '🙏', '🍀', '😂', '👏', '🐌', '🔥', '🤦'];
+export const REACTIONS = ['😎', '😤', '😔', '😍', '😱', '🙏', '🍀', '😂', '👏', '🐌', '🔥', '🤦', '🖕'];
 
 /** A random session code, using crypto randomness (32 characters, so a byte maps evenly). */
 export function randomCode() {

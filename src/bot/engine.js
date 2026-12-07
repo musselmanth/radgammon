@@ -13,7 +13,7 @@
 // glance, exactly like wildbg's own engine; Medium and Easy score at a glance only, with some random
 // noise added so they make mistakes (a little / a lot). The doubling cube, taking and accepting a
 // resignation use the same estimates with standard rules of thumb.
-import { legalPlays, applyMove, clonePos, gameResult } from '../../shared/rules.js';
+import { legalPlays, playsAfter, applyMove, clonePos, gameResult } from '../../shared/rules.js';
 
 export const LEVELS = {
   easy: { label: 'Easy', ahead: false, noise: 0.15, cubeNoise: 0.25 },
@@ -174,10 +174,13 @@ export function createEngine({ contact, race }) {
     return flip(glance(pos, 1 - p));
   }
 
-  /** Every distinct way p can play `dice` from `pos`: [{ pos, play }] (play: moves in a legal order). */
-  function plays(pos, p, dice) {
+  /**
+   * Every distinct way p can play `dice` from `pos`: [{ pos, play }] (play: moves in a legal order).
+   * `sequences`: the move sequences to consider instead of all legal plays (e.g. the rest of a turn).
+   */
+  function plays(pos, p, dice, sequences = legalPlays(pos, p, dice)) {
     const seen = new Map();
-    for (const play of legalPlays(pos, p, dice)) {
+    for (const play of sequences) {
       const q = clonePos(pos);
       for (const m of play) applyMove(q, p, m);
       const k = key(q);
@@ -210,8 +213,8 @@ export function createEngine({ contact, race }) {
    * `top` best-looking plays one roll deeper. `score` turns result chances into a number to
    * maximise (default: equity).
    */
-  function analyze(pos, p, dice, { ahead: deep = false, top = 6, score = equity } = {}) {
-    const list = plays(pos, p, dice).map((f) => {
+  function analyze(pos, p, dice, { ahead: deep = false, top = 6, score = equity, sequences } = {}) {
+    const list = plays(pos, p, dice, sequences).map((f) => {
       const q = after(f.pos, p);
       return { ...f, q, score: score(q) };
     });
@@ -250,13 +253,17 @@ function scorer(need, cube) {
 }
 
 /**
- * The computer's play for game `g` (p on turn, dice rolled), at `level`: the moves, in order.
+ * The computer's play for game `g` (p on turn, dice rolled), at `level`: the moves still to make,
+ * in order (some may already have been made, e.g. forced moves the game made by itself).
  * `need` as in scorer(); `rng` gives the noise.
  */
 export function choosePlay(engine, g, p, level, { need = null, rng = Math.random } = {}) {
   const L = LEVELS[level] ?? LEVELS.medium;
   const score = scorer(need, g.cube.value);
-  const list = engine.analyze(g.pos, p, g.dice, { ahead: L.ahead, top: L.top, score });
+  const played = g.played ?? [];
+  // The rest of the turn: each full play that starts with the moves already made, minus those.
+  const sequences = g.plays ? playsAfter(g.plays, played).map((seq) => seq.slice(played.length)) : undefined;
+  const list = engine.analyze(g.pos, p, g.dice, { ahead: L.ahead, top: L.top, score, sequences });
   let best = list[0];
   if (L.noise) {
     let bestNoisy = -Infinity;

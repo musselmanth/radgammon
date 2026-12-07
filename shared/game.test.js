@@ -1,7 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { newGame, apply, timeout, canDouble, legalNext, canConfirm, RuleError } from './game.js';
+import {
+  newGame,
+  apply,
+  timeout,
+  forfeit,
+  canDouble,
+  canUndo,
+  legalNext,
+  canConfirm,
+  RuleError,
+} from './game.js';
 import { newSeries, recordGame, streak } from './series.js';
-import { CHECKERS, OFF } from './rules.js';
+import { CHECKERS, OFF, BAR, canMoveAtAll, clonePos, legalPlays } from './rules.js';
 
 /** An rng that produces the given dice values in order. */
 const diceRng = (...values) => {
@@ -128,8 +138,12 @@ describe('winning', () => {
     g.pos[0] = new Array(26).fill(0);
     g.pos[0][10] = 15;
     g.cube = { value: 2, owner: 1 };
-    g = apply(g, 1, { type: 'roll' }, diceRng(4, 2)).game;
-    const r = apply(g, 1, { type: 'move', from: 1, to: OFF, die: 4 });
+    // The bear-off is the only move, so the roll plays it (and wins) by itself.
+    const r = apply(g, 1, { type: 'roll' }, diceRng(4, 2));
+    expect(r.events.find((e) => e.type === 'move')).toMatchObject({
+      forced: true,
+      move: { from: 1, to: OFF },
+    });
     expect(r.game.phase).toBe('over');
     expect(r.game.result).toMatchObject({ winner: 1, kind: 'gammon', points: 4 });
     expect(r.events.some((e) => e.type === 'win')).toBe(true);
@@ -225,5 +239,111 @@ describe('series', () => {
     let s = newSeries({ mode: 'match', matchLength: 3, crawford: false });
     s = recordGame(s, { winner: 0, kind: 'gammon', cube: 1, points: 2 }).series;
     expect(s.nextIsCrawford).toBe(false);
+  });
+});
+
+describe('forfeit', () => {
+  it('scores by where the loser stands, at most a gammon, times the cube', () => {
+    let g = newGame();
+    g.phase = 'start';
+    g.turn = 0;
+    g.cube = { value: 2, owner: 1 };
+    let r = forfeit(g, 0);
+    expect(r.game.result).toMatchObject({ winner: 1, kind: 'forfeit', forfeitAs: 'gammon', points: 4 });
+    expect(r.events).toEqual([{ type: 'forfeit', player: 0, result: r.game.result }]);
+    // Out of the opponent's home board and nothing borne off: a gammon. One off: a single.
+    g.pos[0] = g.pos[0].map(() => 0);
+    g.pos[0][6] = 15;
+    expect(forfeit(g, 0).game.result.forfeitAs).toBe('gammon');
+    g.pos[0][6] = 14;
+    g.pos[0][0] = 1;
+    expect(forfeit(g, 0).game.result).toMatchObject({ forfeitAs: 'single', points: 2 });
+  });
+});
+
+/** A position from per-point counts: { point: count } for each player (own numbering). */
+function position(p0, p1) {
+  const side = (o) => {
+    const a = new Array(26).fill(0);
+    for (const [k, v] of Object.entries(o)) a[k] = v;
+    return a;
+  };
+  return [side(p0), side(p1)];
+}
+
+/** Player 0 to roll, in position `pos`. */
+function rollFrom(pos) {
+  const g = newGame();
+  return { ...g, phase: 'start', turn: 0, pos };
+}
+
+describe('moves with no choice', () => {
+  // Player 0 on the bar; player 1 blocks every entry point but player 0's 20 (a 5).
+  const entering = () => position({ [BAR]: 1, 6: 14 }, { 6: 2, 4: 2, 3: 2, 2: 2, 1: 2, 13: 5 });
+
+  it('plays a forced step for you, and leaves the choices after it', () => {
+    const r = apply(rollFrom(entering()), 0, { type: 'roll' }, diceRng(5, 3));
+    expect(r.events.filter((e) => e.forced).map((e) => e.move)).toEqual([
+      expect.objectContaining({ from: BAR, to: 20, die: 5 }),
+    ]);
+    const g = r.game;
+    expect(g.phase).toBe('moving');
+    expect(canUndo(g)).toBe(false); // the forced move isn't yours to take back
+    expect(legalNext(g).length).toBe(2); // 20/17 or 6/3: your choice
+  });
+
+  it('undo takes back your own move, not the forced one before it', () => {
+    let g = apply(rollFrom(entering()), 0, { type: 'roll' }, diceRng(5, 3)).game;
+    g = apply(g, 0, { type: 'move', from: 6, to: 3, die: 3 }).game;
+    expect(canConfirm(g)).toBe(true);
+    const r = apply(g, 0, { type: 'undo' });
+    expect(r.events).toHaveLength(1);
+    expect(r.game.played).toHaveLength(1);
+    expect(canUndo(r.game)).toBe(false);
+    expect(() => apply(r.game, 0, { type: 'undo' })).toThrow(RuleError);
+  });
+
+  it('plays the whole turn when every way to play it ends the same', () => {
+    // Bearing off: two checkers on the 1 point, a 4-2 takes both off whichever die goes first.
+    const pos = position({ 1: 2, [OFF]: 13 }, { 6: 5, 13: 10 });
+    const r = apply(rollFrom(pos), 0, { type: 'roll' }, diceRng(4, 2));
+    expect(r.events.filter((e) => e.forced)).toHaveLength(2);
+    expect(r.game.phase).toBe('over');
+  });
+
+  it("the client can apply a player's move without the forced ones", () => {
+    const r = apply(rollFrom(entering()), 0, { type: 'roll' }, diceRng(5, 3), { forced: false });
+    expect(r.game.played).toHaveLength(0);
+  });
+});
+
+describe('shut out', () => {
+  // Player 0 holds all six home points; player 1 is on the bar.
+  const closed = () => position({ 1: 2, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3 }, { [BAR]: 1, 6: 14 });
+
+  it('knows when no roll at all could move', () => {
+    expect(canMoveAtAll(closed(), 1)).toBe(false);
+    expect(canMoveAtAll(closed(), 0)).toBe(true);
+  });
+
+  it("skips a shut-out player's turn without making them roll", () => {
+    const pos = closed();
+    const g = { ...newGame(), phase: 'moving', turn: 0, dice: [6, 6], turnStart: clonePos(pos), pos };
+    g.plays = [[]]; // (nothing to play: just confirm)
+    const r = apply(g, 0, { type: 'confirm' });
+    expect(r.events.map((e) => e.type)).toEqual(['turn', 'skip', 'turn']);
+    expect(r.game.turn).toBe(0);
+    expect(r.game.phase).toBe('start');
+  });
+
+  it('when both are shut out, nobody is skipped', () => {
+    const pos = closed();
+    pos[0][BAR] = 1;
+    pos[0][6] = 2;
+    pos[1] = position({}, { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, [BAR]: 3 })[1];
+    const g = { ...newGame(), phase: 'moving', turn: 0, dice: [6, 6], turnStart: clonePos(pos), pos };
+    g.plays = legalPlays(pos, 0, [6, 6]);
+    const r = apply(g, 0, { type: 'confirm' });
+    expect(r.game.turn).toBe(1);
   });
 });

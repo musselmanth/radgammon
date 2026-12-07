@@ -320,6 +320,12 @@ export function cube(kind) {
  */
 export function fanfare(big = false) {
   if (!live()) return;
+  // A whoosh up into it and a deep drop under the chord; big wins add a glitter cascade after.
+  noiseBurst({ len: 0.5, gain: 0.07, freq: 500, to: 6000, q: 1.5 });
+  tone(65, { at: big ? 0.51 : 0.34, len: 0.9, gain: 0.45, glide: 0.5 });
+  if (big)
+    for (let i = 0; i < 14; i++)
+      bell(semis(1568, [0, 4, 7, 12, 16, 19, 24][i % 7]), 1.1 + i * 0.06, 0.05, 0.5);
   const notes = big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047];
   const step = 0.085;
   notes.forEach((f, i) => {
@@ -332,6 +338,129 @@ export function fanfare(big = false) {
     tone(f * 1.005, { at: end, len: 1.3, gain: 0.06, type: 'sawtooth', cutoff: 3200, pan: 0.3 });
   }
   bell(2093, end, 0.08, 1.2);
+}
+
+// ---- Feel-good moments (the effects in fx.js go with these) ----
+
+/**
+ * A burst of filtered noise: a crack, a whoosh (sweeping `freq` to `to`), a shimmer. `type` is
+ * the filter (bandpass, highpass, lowpass).
+ */
+function noiseBurst({
+  at = 0,
+  len = 0.2,
+  gain = 0.2,
+  type = 'bandpass',
+  freq = 1500,
+  to = 0,
+  q = 1,
+  pan = 0,
+}) {
+  const t = ctx.currentTime + at;
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (to) f.frequency.exponentialRampToValueAtTime(to, t + len);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.01, len / 4));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  const p = panner(pan);
+  src.connect(f);
+  f.connect(g);
+  g.connect(p);
+  p.connect(master);
+  src.start(t, Math.random() * 0.5);
+  src.stop(t + len + 0.05);
+}
+
+/** Two detuned saws through a closing filter: the 80s synth voice. */
+const synth = (f, at, len, gain, cutoff = 4000) => {
+  tone(f, { at, len, gain, type: 'sawtooth', cutoff, pan: -0.25 });
+  tone(f * 1.006, { at, len, gain, type: 'sawtooth', cutoff, pan: 0.25 });
+};
+
+const semis = (f, n) => f * Math.pow(2, n / 12);
+
+/**
+ * A hit, as the hitting checker lands: yours is a punchy crack and thump with a rising zap and a
+ * bright chord stab (higher for a second hit in the same turn, `combo`); being hit is a duller
+ * knock with a falling zap.
+ */
+export function hit(mine, { at = 0, pan = 0, combo = 0 } = {}) {
+  if (!live()) return;
+  if (mine) {
+    tone(80, { at, len: 0.32, gain: 0.5, glide: 0.45 });
+    noiseBurst({ at, len: 0.12, gain: 0.32, freq: 2600, q: 0.7, pan });
+    tone(semis(220, combo * 3), { at, len: 0.24, gain: 0.07, type: 'sawtooth', glide: 6, cutoff: 7000, pan });
+    for (const n of [0, 4, 7, 12]) synth(semis(semis(880, combo * 3), n), at + 0.07, 0.45, 0.035, 6000);
+    bell(semis(1760, combo * 3), at + 0.12, 0.08, 0.6);
+  } else {
+    tone(65, { at, len: 0.28, gain: 0.35, glide: 0.5 });
+    noiseBurst({ at, len: 0.1, gain: 0.2, type: 'lowpass', freq: 1400, pan });
+    tone(520, { at: at + 0.02, len: 0.35, gain: 0.05, type: 'sawtooth', glide: 0.3, cutoff: 2500, pan });
+  }
+}
+
+/**
+ * Doubles rolled: a fast glittering run up a pentatonic scale with a shimmer over it, higher and
+ * longer for bigger doubles (`value`); yours louder, with a chord at the top for 5-5 and 6-6.
+ */
+export function doubles(mine, value) {
+  if (!live()) return;
+  const k = mine ? 1 : 0.55;
+  const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  const base = semis(659, value - 1); // E5, a semitone up per pip
+  const count = mine ? 6 + value : 5;
+  for (let i = 0; i < count; i++) bell(semis(base, scale[i % scale.length]), i * 0.045, 0.09 * k, 0.5);
+  noiseBurst({ len: 0.6, gain: 0.06 * k, type: 'highpass', freq: 5000, to: 11000, q: 0.5 });
+  if (mine && value >= 5) {
+    const top = count * 0.045;
+    for (const n of [0, 4, 7, 12]) synth(semis(base, n), top, 0.7, 0.04, 5000);
+    tone(98, { at: top, len: 0.4, gain: 0.35, glide: 0.5 });
+  }
+}
+
+/** A checker borne off: a coin blip, a semitone higher for each one off (`count`, 1..15). */
+export function bearOff(mine, count, { at = 0, pan = 0 } = {}) {
+  if (!live()) return;
+  const f = semis(mine ? 988 : 659, count - 1);
+  tone(f, { at, len: 0.07, gain: mine ? 0.09 : 0.05, type: 'square', cutoff: 6000, pan });
+  tone(f * 1.335, { at: at + 0.06, len: 0.22, gain: mine ? 0.08 : 0.04, type: 'square', cutoff: 6000, pan });
+}
+
+/** You made a point in your home board: a soft two-note lock-in. */
+export function pointMade() {
+  if (!live()) return;
+  tone(660, { len: 0.12, gain: 0.12, type: 'triangle' });
+  tone(990, { at: 0.07, len: 0.25, gain: 0.1, type: 'triangle' });
+}
+
+/** Six points in a row (a prime): a rising sweep into a big chord. */
+export function prime() {
+  if (!live()) return;
+  noiseBurst({ len: 0.45, gain: 0.08, freq: 400, to: 5000, q: 2 });
+  for (const n of [0, 7, 12, 16, 19]) synth(semis(392, n), 0.4, 1, 0.035, 5000);
+  tone(98, { at: 0.4, len: 0.5, gain: 0.4, glide: 0.5 });
+  bell(1568, 0.45, 0.08, 1);
+}
+
+/** The opponent is shut out: a hard stab, a low drop and a glint. */
+export function shutOut() {
+  if (!live()) return;
+  for (const n of [0, 3, 7, 12]) synth(semis(330, n), 0, 0.5, 0.045, 3500);
+  tone(70, { len: 0.5, gain: 0.45, glide: 0.4 });
+  bell(1319, 0.1, 0.1, 0.8);
+}
+
+/** Your score went up: a quick bright blip. */
+export function scoreUp() {
+  if (!live()) return;
+  tone(1319, { len: 0.08, gain: 0.08, type: 'triangle' });
+  tone(1760, { at: 0.06, len: 0.18, gain: 0.08, type: 'triangle' });
 }
 
 /** Losing a game: two soft notes going down. Gentle: no one wants to be told off. */

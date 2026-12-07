@@ -3,6 +3,7 @@
 // be promises). local.js carries the steps out with human-like pauses; the tests play whole games
 // with it.
 import { canDouble } from '../../shared/game.js';
+import { nextMoves, isCompletePlay, sameMove } from '../../shared/rules.js';
 
 /**
  * The points each side still needs in a match, from `seat`'s side: [mine, theirs]; null in a
@@ -44,10 +45,32 @@ export async function botStep(session, seat, brain) {
     if (canDouble(g, seat) && (await brain.double(g, seat, need))) return [act('double')];
     return [act('roll')];
   }
-  if (g.phase === 'moving' && !g.played.length) {
+  if (g.phase === 'moving') {
+    if (isCompletePlay(g.plays, g.played)) {
+      // Done. A turn the game played by itself (no move, or all forced) ends by itself
+      // (sessionState tick); otherwise the computer confirms.
+      const auto = g.auto ?? [];
+      if (auto.length === g.played.length && auto.every(Boolean)) return [];
+      return [act('confirm')];
+    }
     const moves = await brain.play(g, seat, need);
-    if (!moves.length) return []; // no legal move: the turn passes by itself (sessionState tick)
     return [...moves.map((m) => act('move', { from: m.from, to: m.to, die: m.die })), act('confirm')];
   }
   return [];
+}
+
+/**
+ * Whether a step botStep planned still applies to the game as it is now: the game makes forced
+ * moves by itself, so a planned move may already have been made (or the turn finished). When it
+ * doesn't, the computer stops and plans again.
+ */
+export function stillValid(session, msg) {
+  if (msg.type !== 'action') return true;
+  const g = session.game;
+  const a = msg.action;
+  if (!g || g.phase === 'over') return false;
+  if (a.type === 'move')
+    return g.phase === 'moving' && nextMoves(g.plays, g.played).some((m) => sameMove(m, a));
+  if (a.type === 'confirm') return g.phase === 'moving' && isCompletePlay(g.plays, g.played);
+  return true;
 }

@@ -1,11 +1,13 @@
-// Front-end entry: a tiny router between the home screen (create / join / saved sessions) and a
-// session at /s/CODE (see session.js).
+// Front-end entry: a tiny router between the home screen (create / join / saved sessions / play
+// the computer), a session at /s/CODE (see session.js) and the game against the computer at /cpu
+// (session.js with local.js).
 import './styles.css';
+import { applyTheme } from './themes.js';
 import { createSession } from './net.js';
-import { savedSessions, saveSession, savedName, saveName, forgetSession } from './store.js';
-import { h, ask, tell } from './dom.js';
-import { registerServiceWorker } from './pwa.js';
-import { installCard } from './install.js';
+import { savedSessions, endedSessions, saveSession, savedName, saveName, forgetSession } from './store.js';
+import { h, ask, tell, sheet } from './dom.js';
+import { registerServiceWorker, installWay, onInstallChange } from './pwa.js';
+import { installSheet } from './install.js';
 import { fullscreenButton } from './fullscreen.js';
 import { openSettings } from './settings.js';
 import { icon } from './dom.js';
@@ -17,6 +19,7 @@ import { pref, setPref } from './store.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
 
+applyTheme(); // the chosen colour theme, before anything is drawn
 const app = document.getElementById('app');
 
 let current = null; // the open session screen, so it can be closed when leaving
@@ -34,6 +37,7 @@ function route() {
     : cpu
       ? 'Radgammon · vs Computer'
       : 'Radgammon: play backgammon online with a friend';
+  app.className = '';
   if (code) current = sessionScreen(app, code, go);
   else if (cpu && savedLocal()) current = sessionScreen(app, 'CPU', go, { local: true });
   else if (cpu) go('/');
@@ -49,48 +53,175 @@ function go(path, state = null) {
 window.addEventListener('popstate', route);
 
 /**
- * End a saved session for both players (after asking): the server deletes it, and the other
- * player, if they have it open, is sent home with a notice. Then it's gone from the list.
+ * End a saved session for both players (after asking). Once both have joined it's kept to look
+ * back at (board and scoreboard) and moves to Ended sessions, for the other player too; a session
+ * nobody joined is deleted and just disappears. Calls `done` once it has.
  */
-async function endSession(s) {
-  const who = s.opponent ? `${s.opponent} will be sent back to the home page.` : 'Nobody has joined it yet.';
-  const yes = await ask('End this session?', `${who} The game can't be continued.`, {
+async function endSession(s, done) {
+  const who = s.opponent
+    ? `It ends for ${s.opponent} too. You'll both still be able to see the scoreboard.`
+    : 'Nobody has joined it yet, so it will be deleted.';
+  const yes = await ask('End this session?', `The game can't be continued. ${who}`, {
     ok: 'End session',
     danger: true,
   });
   if (!yes) return;
+  let r;
   try {
-    const r = await fetch(`/api/session/${s.code}/end`, {
+    const res = await fetch(`/api/session/${s.code}/end`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token: s.token }),
     });
-    if (!r.ok && r.status !== 403) throw new Error();
+    if (!res.ok && res.status !== 403) throw new Error();
+    r = await res.json().catch(() => ({}));
   } catch {
     tell("Couldn't end the session", 'Check your connection and try again.');
     return;
   }
-  forgetSession(s.code);
-  homeScreen();
+  if (r.ok && !r.deleted) saveSession(s.code, { over: true });
+  else forgetSession(s.code); // deleted, already gone, or not ours any more
+  done();
 }
 
-/** Abandon the game against the computer (after asking). */
-async function endLocal() {
+/** A link to a saved session in the sessions list: "vs. Dave, 7–5" and the code. */
+function sessionLink(s, close) {
+  return h(
+    'a',
+    {
+      href: `/s/${s.code}`,
+      onclick: (e) => {
+        e.preventDefault();
+        close();
+        go(`/s/${s.code}`);
+      },
+    },
+    s.opponent ? `vs. ${s.opponent}` : 'Waiting for opponent',
+    s.score ? `, ${s.score}` : '',
+    h('span', { class: 'code' }, s.code),
+  );
+}
+
+/** The game against the computer in the sessions list: "vs. Computer (Hard), 2–1". */
+function localLink(local, close) {
+  const pts = local.session.series.points;
+  return h(
+    'a',
+    {
+      href: '/cpu',
+      onclick: (e) => {
+        e.preventDefault();
+        close();
+        go('/cpu');
+      },
+    },
+    `vs. ${local.session.seats[1].name}, ${pts[0]}–${pts[1]}`,
+    h('span', { class: 'code' }, 'CPU'),
+  );
+}
+
+/** Abandon the game against the computer (after asking). Calls `done` once it has. */
+async function endLocal(done) {
   const yes = await ask('Abandon this game?', "The game against the computer can't be continued.", {
     ok: 'Abandon game',
     danger: true,
   });
   if (!yes) return;
   forgetLocal();
-  homeScreen();
+  done();
 }
 
-/** The home screen: saved sessions, create a session, join with a code, play the computer. */
-function homeScreen() {
-  const name = h('input', { id: 'name', maxlength: 20, autocomplete: 'nickname', value: savedName() });
-  const error = h('p', { class: 'error', role: 'alert' });
+let endedOpen = false; // whether Ended sessions is unfolded (while the page is open)
 
-  // Create form
+/**
+ * The sessions sheet: the ones being played (each with × to end it) and, folded away, the ended
+ * ones (each opens the final board and scoreboard; × removes it from the list).
+ */
+function sessionsSheet() {
+  const body = h('div', { class: 'saved' });
+  const s = sheet('Your sessions', body);
+  const refresh = () => {
+    fill();
+    if (!current) homeScreen(); // the count on the home page's button
+  };
+  const row = (x, button) => h('li', {}, sessionLink(x, s.close), button);
+  function fill() {
+    const saved = savedSessions();
+    const ended = endedSessions();
+    const local = savedLocal();
+    if (!saved.length && !ended.length && !local) return s.close();
+    body.replaceChildren(
+      saved.length || local
+        ? h(
+            'ul',
+            {},
+            local
+              ? h(
+                  'li',
+                  {},
+                  localLink(local, s.close),
+                  h(
+                    'button',
+                    {
+                      class: 'iconbtn end-btn',
+                      'aria-label': 'Abandon the game against the computer',
+                      title: 'Abandon this game',
+                      onclick: () => endLocal(refresh),
+                    },
+                    icon('close'),
+                  ),
+                )
+              : null,
+            saved.map((x) =>
+              row(
+                x,
+                h(
+                  'button',
+                  {
+                    class: 'iconbtn end-btn',
+                    'aria-label': `End the session ${x.opponent ? `with ${x.opponent}` : x.code}`,
+                    title: 'End this session',
+                    onclick: () => endSession(x, refresh),
+                  },
+                  icon('close'),
+                ),
+              ),
+            ),
+          )
+        : h('p', { class: 'note' }, 'No games going right now.'),
+      ended.length
+        ? h(
+            'details',
+            { class: 'ended', open: endedOpen, ontoggle: (e) => (endedOpen = e.target.open) },
+            h('summary', {}, `Ended sessions (${ended.length})`),
+            h(
+              'ul',
+              {},
+              ended.map((x) =>
+                row(
+                  x,
+                  h(
+                    'button',
+                    {
+                      class: 'iconbtn end-btn',
+                      'aria-label': `Remove the session ${x.opponent ? `with ${x.opponent}` : x.code} from this list`,
+                      title: 'Remove from the list',
+                      onclick: () => (forgetSession(x.code), refresh()),
+                    },
+                    icon('close'),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null,
+    );
+  }
+  fill();
+}
+
+/** The New game sheet: the format (scoring, match length, Crawford, timer), then Create. */
+function newGameSheet(name) {
   const mode = h(
     'select',
     { id: 'mode' },
@@ -108,9 +239,14 @@ function homeScreen() {
     { id: 'timer' },
     TIMER_OPTIONS.map((t) => h('option', { value: t }, t ? (t < 60 ? `${t}s` : `${t / 60} min`) : 'Off')),
   );
+  const crawfordInfo = h(
+    'p',
+    { class: 'note', hidden: true },
+    "When one player is 1 point away from winning the match, the next game is played without the doubling cube. This stops the trailing player from doubling every game for free, since they'd have nothing to lose. After that one game, doubling is back.",
+  );
   const matchOnly = h(
     'div',
-    { class: 'match-only' },
+    { class: 'match-only', hidden: true },
     h('label', {}, 'Length ', length),
     h(
       'label',
@@ -129,18 +265,151 @@ function homeScreen() {
       ),
     ),
   );
-  const crawfordInfo = h(
-    'p',
-    { class: 'note', hidden: true },
-    "When one player is 1 point away from winning the match, the next game is played without the doubling cube. This stops the trailing player from doubling every game for free, since they'd have nothing to lose. After that one game, doubling is back.",
-  );
-  const syncMode = () => {
+  mode.addEventListener('change', () => {
     matchOnly.toggleAttribute('hidden', mode.value !== 'match');
     crawfordInfo.setAttribute('hidden', '');
-  };
-  mode.addEventListener('change', syncMode);
+  });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = h('button', { type: 'submit', class: 'primary' }, 'Create');
+  const form = h(
+    'form',
+    {
+      class: 'sheetform',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        submit.disabled = true;
+        try {
+          const options = {
+            mode: mode.value,
+            matchLength: Number(length.value),
+            crawford: crawford.checked,
+            timer: Number(timer.value),
+          };
+          const r = await createSession(name, options);
+          saveSession(r.code, { token: r.token, seat: r.seat, opponent: null, score: null });
+          s.close();
+          go(`/s/${r.code}`);
+        } catch (err) {
+          error.textContent = err.message;
+          submit.disabled = false;
+        }
+      },
+    },
+    h('label', {}, 'Scoring ', mode),
+    matchOnly,
+    crawfordInfo,
+    h('label', {}, 'Turn timer ', timer),
+    error,
+    submit,
+  );
+  const s = sheet('New game', form);
+}
 
-  /** The name typed, saved for next time; shows an error and returns null when it's empty. */
+/**
+ * The Play the computer sheet: carry on with the saved game, or start one at a level (Easy /
+ * Medium / Hard) with a format. The game runs in the browser (local.js), offline too.
+ */
+function computerSheet(name) {
+  const local = savedLocal();
+  const level = h(
+    'select',
+    { id: 'level' },
+    Object.entries(LEVELS).map(([k, L]) =>
+      h('option', { value: k, selected: k === pref('botLevel', 'medium') }, L.label),
+    ),
+  );
+  const format = h(
+    'select',
+    { id: 'cpu-format' },
+    h('option', { value: 'tally' }, 'Points tally'),
+    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === DEFAULT_MATCH }, `Match to ${n}`)),
+  );
+  const form = h(
+    'form',
+    {
+      class: 'sheetform',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (
+          local &&
+          !(await ask('Start a new game?', 'Your game against the computer will be lost.', {
+            ok: 'Start new game',
+          }))
+        )
+          return;
+        setPref('botLevel', level.value);
+        const f = format.value;
+        startLocal(
+          name,
+          level.value,
+          f === 'tally' ? { mode: 'tally' } : { mode: 'match', matchLength: Number(f), crawford: true },
+        );
+        s.close();
+        go('/cpu');
+      },
+    },
+    local
+      ? h(
+          'div',
+          { class: 'continue' },
+          h(
+            'button',
+            { type: 'button', class: 'primary', onclick: () => (s.close(), go('/cpu')) },
+            `Continue vs. ${local.session.seats[1].name}, ${local.session.series.points[0]}–${local.session.series.points[1]}`,
+          ),
+          h('p', { class: 'note' }, 'Or start a new game:'),
+        )
+      : null,
+    h('label', {}, 'Level ', level),
+    h('label', {}, 'Scoring ', format),
+    h('button', { type: 'submit', class: local ? '' : 'primary' }, local ? 'Start new game' : 'Play'),
+  );
+  const s = sheet('Play the computer', form);
+}
+
+/** The Join sheet: a code (or a link), then Join. */
+function joinSheet() {
+  const code = h('input', {
+    id: 'code',
+    maxlength: 40,
+    autocapitalize: 'characters',
+    autocomplete: 'off',
+    placeholder: 'ABC234',
+  });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const form = h(
+    'form',
+    {
+      class: 'sheetform',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const c = parseCode(code.value);
+        if (!c) {
+          error.textContent = "That code doesn't look right (6 letters and digits)";
+          return code.focus();
+        }
+        s.close();
+        go(`/s/${c}`, { join: true });
+      },
+    },
+    h('label', {}, 'Code or link ', code),
+    error,
+    h('button', { type: 'submit', class: 'primary' }, 'Join'),
+  );
+  const s = sheet('Join a game', form);
+  code.focus();
+}
+
+/**
+ * The home screen, made to fit any phone without scrolling: the logo, your name, and three
+ * buttons (New game, Join, Your sessions) that open sheets; Install app where it applies. The
+ * settings and full screen buttons sit in the top right corner, in space kept clear for them.
+ */
+function homeScreen() {
+  app.className = 'home';
+  const name = h('input', { id: 'name', maxlength: 20, autocomplete: 'nickname', value: savedName() });
+  const error = h('p', { class: 'error', role: 'alert' });
+
   /** The saved name; shows an error and opens the name box when there isn't one yet. */
   const takeName = () => {
     const n = cleanName(savedName());
@@ -153,7 +422,7 @@ function homeScreen() {
   };
 
   // The name: shown as "Playing as Ann [Edit]" once saved; Edit opens a box with Save. Until a
-  // name is saved, the box is open and Create and Join wait.
+  // name is saved, the box is open and New game and Join wait.
   const nameBox = h('div', { class: 'namebox' });
   function showName() {
     const n = cleanName(savedName());
@@ -163,233 +432,101 @@ function homeScreen() {
       h('b', { class: 'myname' }, n),
       h('button', { type: 'button', class: 'edit', onclick: () => editName() }, 'Edit'),
     );
-    syncName();
   }
   function editName() {
     name.value = savedName();
-    const form = h(
-      'form',
-      {
-        class: 'nameform',
-        onsubmit: (e) => {
-          e.preventDefault();
-          const n = cleanName(name.value);
-          if (!n) return name.focus();
-          saveName(n);
-          error.textContent = '';
-          showName();
+    nameBox.replaceChildren(
+      h(
+        'form',
+        {
+          class: 'nameform',
+          onsubmit: (e) => {
+            e.preventDefault();
+            const n = cleanName(name.value);
+            if (!n) return name.focus();
+            saveName(n);
+            error.textContent = '';
+            showName();
+          },
         },
-      },
-      h('label', {}, 'Your name ', name),
-      h('button', { class: 'primary' }, 'Save'),
+        h('label', {}, 'Your name ', name),
+        h('button', { class: 'primary' }, 'Save'),
+      ),
     );
-    nameBox.replaceChildren(form);
-    syncName();
     name.focus();
   }
-  /** Create and Join are enabled once a name is saved. */
-  function syncName() {
-    const ok = !!cleanName(savedName());
-    for (const b of app.querySelectorAll('.forms button[type=submit]')) b.disabled = !ok;
-  }
-
-  const create = h(
-    'form',
-    {
-      class: 'card',
-      onsubmit: async (e) => {
-        e.preventDefault();
-        const n = takeName();
-        if (!n) return;
-        const btn = create.querySelector('button[type=submit]');
-        btn.disabled = true;
-        try {
-          const options = {
-            mode: mode.value,
-            matchLength: Number(length.value),
-            crawford: crawford.checked,
-            timer: Number(timer.value),
-          };
-          const s = await createSession(n, options);
-          saveSession(s.code, { token: s.token, seat: s.seat, opponent: null, score: null });
-          go(`/s/${s.code}`);
-        } catch (err) {
-          error.textContent = err.message;
-          btn.disabled = false;
-        }
-      },
-    },
-    h('h2', {}, 'New session'),
-    h('label', {}, 'Scoring ', mode),
-    matchOnly,
-    crawfordInfo,
-    h('label', {}, 'Turn timer ', timer),
-    h('button', { type: 'submit', class: 'primary' }, 'Create'),
-  );
-
-  const codeInput = h('input', {
-    id: 'code',
-    maxlength: 40,
-    autocapitalize: 'characters',
-    autocomplete: 'off',
-    placeholder: 'ABC234',
-  });
-  const join = h(
-    'form',
-    {
-      class: 'card',
-      onsubmit: (e) => {
-        e.preventDefault();
-        const code = parseCode(codeInput.value);
-        if (!code) {
-          error.textContent = "That code doesn't look right (6 letters and digits)";
-          return;
-        }
-        if (!takeName()) return;
-        go(`/s/${code}`, { join: true });
-      },
-    },
-    h('h2', {}, 'Join'),
-    h('label', {}, 'Code or link ', codeInput),
-    h('button', { type: 'submit', class: 'primary' }, 'Join'),
-  );
-
-  // Play the computer: a level and a format, then straight into the game (no server needed).
-  const level = h(
-    'select',
-    { id: 'level' },
-    Object.entries(LEVELS).map(([k, L]) =>
-      h('option', { value: k, selected: k === pref('botLevel', 'medium') }, L.label),
-    ),
-  );
-  const cpuFormat = h(
-    'select',
-    { id: 'cpu-format' },
-    h('option', { value: 'tally' }, 'Points tally'),
-    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === DEFAULT_MATCH }, `Match to ${n}`)),
-  );
-  const cpu = h(
-    'form',
-    {
-      class: 'card cpu',
-      onsubmit: async (e) => {
-        e.preventDefault();
-        const n = takeName();
-        if (!n) return;
-        const old = savedLocal();
-        if (
-          old &&
-          !(await ask('Start a new game?', 'Your game against the computer will be lost.', {
-            ok: 'Start new game',
-          }))
-        )
-          return;
-        setPref('botLevel', level.value);
-        const f = cpuFormat.value;
-        startLocal(
-          n,
-          level.value,
-          f === 'tally' ? { mode: 'tally' } : { mode: 'match', matchLength: Number(f), crawford: true },
-        );
-        go('/cpu');
-      },
-    },
-    h('h2', {}, 'Play the computer'),
-    h('div', { class: 'cpu-fields' }, h('label', {}, 'Level ', level), h('label', {}, 'Scoring ', cpuFormat)),
-    h('button', { type: 'submit', class: 'primary' }, 'Play'),
-  );
 
   const saved = savedSessions();
+  const ended = endedSessions();
   const local = savedLocal();
-  const localRow = local
-    ? h(
-        'li',
-        {},
-        h(
-          'a',
-          { href: '/cpu', onclick: (e) => (e.preventDefault(), go('/cpu')) },
-          `vs. ${local.session.seats[1].name}, ${local.session.series.points[0]}–${local.session.series.points[1]}`,
-          h('span', { class: 'code' }, 'CPU'),
-        ),
-        h(
-          'button',
-          {
-            class: 'iconbtn end-btn',
-            'aria-label': 'Abandon the game against the computer',
-            title: 'Abandon this game',
-            onclick: () => endLocal(),
-          },
-          icon('close'),
-        ),
-      )
-    : null;
-  const installSection = installCard();
+  const count = saved.length + ended.length + (local ? 1 : 0);
+  const going = saved.length + (local ? 1 : 0); // games in progress, on the button
+  const big = (label, cls, onclick, extra = null) =>
+    h('button', { type: 'button', class: `bigbtn ${cls}`, onclick }, label, extra);
   app.replaceChildren(
-    ...[
-      // Top right: settings (play options, syncing) and full screen.
+    // Top right: settings (play options, syncing) and full screen.
+    h(
+      'div',
+      { class: 'corner' },
       h(
-        'div',
-        { class: 'corner' },
-        h(
-          'button',
-          { class: 'iconbtn', 'aria-label': 'Settings', title: 'Settings', onclick: () => openSettings() },
-          icon('gear'),
-        ),
-        fullscreenButton(),
+        'button',
+        { class: 'iconbtn', 'aria-label': 'Settings', title: 'Settings', onclick: () => openSettings() },
+        icon('gear'),
       ),
+      fullscreenButton(),
+    ),
+    // Who and what: the logo, the name, and who you're playing as.
+    h(
+      'header',
+      { class: 'brand' },
+      h('img', { class: 'logo', src: '/icon-192.png', alt: '', width: 192, height: 192 }),
       h('h1', {}, 'Radgammon'),
       h(
         'p',
         { class: 'tagline' },
-        'Play backgammon online with a friend, or against the computer. Free, no accounts: create a game and send the code.',
+        'Play backgammon online with a friend, or the computer. Free, no accounts.',
       ),
       nameBox,
-      h(
-        'p',
-        { class: 'note name-note' },
-        'Saved in this browser. If you change it, your games show the new name.',
-      ),
       error,
-      saved.length || localRow
-        ? h(
-            'section',
-            { class: 'card saved' },
-            h('h2', {}, 'Your sessions'),
-            h(
-              'ul',
-              {},
-              localRow,
-              saved.map((s) =>
-                h(
-                  'li',
-                  {},
-                  h(
-                    'a',
-                    { href: `/s/${s.code}`, onclick: (e) => (e.preventDefault(), go(`/s/${s.code}`)) },
-                    s.opponent ? `vs. ${s.opponent}` : 'Waiting for opponent',
-                    s.score ? `, ${s.score}` : '',
-                    h('span', { class: 'code' }, s.code),
-                  ),
-                  h(
-                    'button',
-                    {
-                      class: 'iconbtn end-btn',
-                      'aria-label': `End the session ${s.opponent ? `with ${s.opponent}` : s.code}`,
-                      title: 'End this session',
-                      onclick: () => endSession(s),
-                    },
-                    icon('close'),
-                  ),
-                ),
-              ),
-            ),
+    ),
+    h(
+      'div',
+      { class: 'actions' },
+      big('New game', 'primary', () => {
+        const n = takeName();
+        if (n) newGameSheet(n);
+      }),
+      big('Join a game', '', () => takeName() && joinSheet()),
+      big('Play the computer', '', () => {
+        const n = takeName();
+        if (n) computerSheet(n);
+      }),
+      count
+        ? big(
+            'Your sessions',
+            '',
+            () => sessionsSheet(),
+            going ? h('span', { class: 'count' }, String(going)) : null,
           )
         : null,
-      h('div', { class: 'forms' }, create, join, cpu),
-      installSection, // installing as an app, at the bottom
-    ].filter(Boolean), // (skip the parts that aren't there, e.g. no saved games)
+      installWay()
+        ? h(
+            'button',
+            { type: 'button', class: 'install-go linkbtn', onclick: () => installSheet() },
+            icon('install'),
+            'Install as an app',
+          )
+        : null,
+    ),
+    // Where things are kept, and how to have them on other devices too.
+    h(
+      'p',
+      { class: 'note storage-note' },
+      'Your name and games are saved in this browser. To play on your other devices, turn on syncing in ',
+      h('button', { type: 'button', class: 'inline-link', onclick: () => openSettings() }, 'Settings'),
+      '.',
+    ),
   );
-  syncMode();
   showName();
   // A message to show on arriving here (e.g. the other player ended the session), once.
   const notice = history.state?.notice;
@@ -401,5 +538,10 @@ function homeScreen() {
 
 registerServiceWorker();
 // Synced from another device (name, games): redraw the home page with them.
-window.addEventListener('radgammon:synced', () => !current && homeScreen());
+window.addEventListener('radgammon:synced', () => {
+  applyTheme(); // the theme may have been changed on another device
+  window.dispatchEvent(new CustomEvent('radgammon:theme'));
+  if (!current) homeScreen();
+});
+onInstallChange(() => !current && homeScreen()); // installed, or the browser now offers it
 route();

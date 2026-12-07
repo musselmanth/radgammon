@@ -10,6 +10,7 @@ const KIND = {
   backgammon: 'backgammon',
   drop: 'double dropped',
   resign: 'resigned',
+  forfeit: 'out of time',
 };
 
 /** Open the scoreboard for the session state `st` (the view from the server). */

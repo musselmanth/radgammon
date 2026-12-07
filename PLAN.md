@@ -38,7 +38,15 @@ This file records what was decided and why, and tracks the build phases. Update 
 - **Turn timer**: Off / 30s / 60s / 2 min. On timeout: auto-roll if needed, then a random legal
   play that keeps the moves already made, then confirm. A pending double counts as taken; a pending
   resignation offer counts as rejected. The last 10 seconds tick and pulse. The timer keeps
-  running if a player disconnects.
+  running if a player disconnects. Both screens replay a timed-out turn step by step (the dice
+  roll, then each move), and the next player's clock starts after that replay. A player whose
+  timer runs out 3 times in a row (any action of theirs resets the count) forfeits the game,
+  scored by the board at that moment but never more than a gammon: single if they've borne any
+  off, else gammon; times the cube (a pending double isn't counted). The second timeout in a row warns the player.
+- **Pause** (only in games with a turn timer): the pause button in the top bar asks the other
+  player, who pauses or keeps playing; pressing it again withdraws the request, and the clock keeps
+  running until they agree. While paused the clock stands still (the chip shows the time left)
+  and nobody can act; play resumes once both players press Resume.
 
 **Series tracking**
 
@@ -60,6 +68,10 @@ This file records what was decided and why, and tracks the build phases. Update 
   Codrops' "Crafting a Dice Roller with Three.js and Cannon-es"), glossy and tinted with the
   roller's colour. Rolls are real physics (cannon-es): both dice leave the roller's edge together,
   tumbling forward the same way, bounce off each other and the checkers, and stay where they land.
+  They're thrown along the band across the middle of the board between the points' tips and stay in
+  it the whole way (throws that stray onto the points are re-thrown), so they never sit on the
+  points. A roll with no move to make isn't kept to the band (no badges to keep clear): those dice
+  land anywhere in the half. Dice are 5.25% of the board's width.
   The throw is simulated up front and played back; the drawn die is turned by a cube symmetry so
   the server's value lands face up (the idea from threejs-dice). Tilted landings are re-thrown.
 - Opening roll: each player's die is thrown on their own side and stays where it lands. The first
@@ -79,8 +91,29 @@ This file records what was decided and why, and tracks the build phases. Update 
   Pressing Roll shakes the dice in your hand first.
 - Checkers click when their slide lands: set down, onto a stack, or dropped in the tray. On a hit,
   the blot is knocked to the bar as the hitting checker arrives.
-- Win celebration: neon confetti/fireworks, big Orbitron "+4" card, fanfare, haptics; bigger for
-  gammon/backgammon and for winning a match. Gentler screen for the loser. Rematch button.
+- **Feel-good moments** (src/moments.js choreographs, src/fx.js draws, src/sound.js plays): one
+  full-screen 2D canvas for glowing sparks (radial-gradient sprites, additive blending), shockwave
+  rings, confetti and fireworks; neon pop-up words (Orbitron, text-shadow glow); a board shake; a
+  colour flash; a buzz on Android. Yours are bigger than the opponent's:
+  - Hit: sparks, rings, "HIT!" ("DOUBLE HIT!", "TRIPLE HIT!" within a turn, pitched up), shake,
+    flash, punchy crack + thump + rising zap + chord stab. Being hit: a smaller knock.
+  - Doubles: sparkles and a ring where the dice stop, "DOUBLES!" / "BOXCARS!" (6-6) / "SNAKE
+    EYES!" (1-1), a glittering run up a scale (higher for bigger doubles, a chord for 5-5 and 6-6).
+  - Bearing off: sparks at the tray and a coin blip a semitone higher for each checker off.
+  - Making a home-board point: a ring and a two-note lock-in. A new prime (six points in a row):
+    "PRIME!", sparks, a sweep into a chord. Shutting the opponent out: "SHUT OUT!" and a stab.
+  - The cube taken: a ring and sparks. Your turn: your chip pulses. "YOU GO FIRST" after the
+    opening roll. A score going up pops.
+  - Winning: flash, confetti and fireworks (more for a gammon/backgammon, most for a match), a
+    whoosh and bass drop under the fanfare and a glitter cascade for big wins. The loser gets the
+    gentle notes only.
+  With 3D, hits, bear-offs and doubles fire when the checker lands or the dice stop (scene3d.js
+  sends 'radgammon:fx'); without it, from the game events. Reduced motion: fewer particles, no
+  shake, flash, rings or fireworks.
+  Undo-aware: the hit combo counts the hits in the moves still played this turn (hit, undo, hit
+  again is one "HIT!"), a hit taken back before it lands isn't shown, and a prime or point remade
+  after an undo isn't celebrated twice in a turn. Doubles the player can't move with (and opening
+  ties) aren't celebrated.
 
 **Chat and reactions**
 
@@ -90,13 +123,18 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Reactions have their own picker (smiley button in your player chip), separate from chat, and never
   appear in the chat. The emoji pops in a speech bubble next to the sender's name on both screens,
   then floats away (like emotes by player avatars in Catan Universe).
-  Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦
+  Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦 🖕
 
 **Look: 80s new wave, like Parcels, not overdone**
 
 - Deep indigo gradient background, faint perspective grid along the bottom, Space Grotesk text,
   Orbitron numbers.
-- Checkers: hot pink vs electric cyan (fixed per seat). Dark glassy board, slim violet/pink-tinted
+- **Colour themes** (src/themes.js), all retro neon, chosen under Colours in Settings and synced
+  like the other settings: Neon Night (default), Sunset Drive, Ocean Drive, Grid Runner, Laser Lime.
+  A theme sets the page's CSS variables (hot, cool, mid accents, background, surfaces) and the 3D
+  layer's checkers, dice tints and frame; seat 0 plays the hot colour, seat 1 the cool one.
+- Checkers: deep, saturated glossy acrylic lit from within by the theme's glow colour, not pastel
+  (bodies are kept dark because tone mapping fades bright saturated colours towards white). Dark glassy board, slim violet/pink-tinted
   points, brighter outlines for legal destinations. Frosted dice tinted with the roller's color.
   Yellow doubling cube.
 - Glow only from gradients and box-shadows, **never SVG filters** (they caused white flashes on
@@ -123,7 +161,9 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Create is `POST /api/session` (returns code + seat token); everything else goes over the session's
   WebSocket (messages listed in `shared/protocol.js`). The first message is `hello` with the saved
   token; without a valid one the server sends the seat list and the client sends `join`.
-- Share links look like `/s/CODE`. Opening a link asks for your name (prefilled with the last one);
+- Share links look like `/s/CODE`. Opening a link shows the game's table (the inviter's name, the board) with a
+  "Play Ann" sheet over it asking for your name (prefilled with the last one; closing it goes home;
+  it stays up until the server has seated you, and shows any refusal);
   the home screen's Join form joins straight away.
 - Claiming a disconnected seat from a new browser keeps that seat's name and invalidates the old
   browser's token.
@@ -133,8 +173,19 @@ This file records what was decided and why, and tracks the build phases. Update 
   or match, length, Crawford, timer) and proposes it; the other player sees it and presses I'm
   ready to start. Match points start fresh; games and matches won are kept.
 - The turn timer restarts whenever the game starts waiting on something new (a new turn, a double, a
-  resignation offer); moving checkers doesn't reset it. On the opening roll it runs for both players.
+  resignation offer); moving checkers doesn't reset it. On the opening roll it doesn't start until one player has
+  rolled, then runs for the other (after a tie it waits for a roll again).
 - Rolls with no legal moves pass on the server after 1.8 s.
+- **Moves with no choice are made for you** (shared/game.js playForced, on the server): after a roll
+  or a move, if every legal way to play the rest of the turn ends in the same position (bearing
+  off included), it's played; otherwise a single move that's the only one is played, and you
+  choose from there. Both screens show them one by one after the dice land, a bit quicker than
+  hand moves (350 ms each). Forced moves can't be undone; Undo takes back your own last move and
+  any forced moves after it. A turn that was all forced ends by itself once it has been shown
+  (then 1 s); if your move left the rest forced, auto-confirm (when on) ends it.
+- **Shut out**: when a turn ends and the next player couldn't move with any roll (on the bar against
+  a closed board: no die value 1-6 has a legal move), their turn is skipped without a roll and play
+  comes straight back ("Dave is shut out: turn skipped" in the log). Not when both are shut out.
 - Dice statistics count each player's turn rolls (not the opening roll): rolls, doubles, pip total,
   and how often each face came up.
 - Chat: 300 characters, 5 messages per 10 s, the last 100 kept. Reactions: 3 per 3 s, not stored.
@@ -180,10 +231,15 @@ button (when you may resign) instead of the reaction and chat buttons.
 
 **Single-tap moves** (a setting in the ⋯ menu, remembered per browser): one die is chosen, the
 highest playable; every spot any checker can reach with it lights up at once; tapping a checker
-moves it by that die (only checkers respond to taps; the lit destinations are a preview), then the other die is chosen. Small die buttons next to Undo/Confirm show the
-chosen die and switch to the other; the chosen 3D die glows. Dragging still works for any move.
+moves it by that die (only checkers respond to taps; the lit destinations are a preview), then the other die is chosen. Tap the other die
+itself (where it landed) to use it first; the chosen die glows with a yellow ring on the board around it. Tapping a
+checker that can't move by the chosen die but can by the other switches to that die and moves it. No separate die buttons. Dragging still works for any move.
 Combined moves (one checker using both dice) prefer the way round that hits, never depending on the
 order the dice were rolled in; a hitting move's badge is pink.
+
+**Chat sizes**: the chat and game log use small text (12px messages, 11.5px log, 13px tabs, input
+and Send). The chat input is under 16px, so the game screen adds maximum-scale=1 to the viewport
+while it's open (iPhones would otherwise zoom in when it's tapped).
 
 **Game log and names**: the game log is always visible above the chat (no tabs): newest line at the
 top in bold, sliding in; older lines fade out further down; scrollable with no scrollbar. Player
@@ -191,9 +247,9 @@ names are required on the home page before creating or joining, saved per browse
 opening a game sends the current name, so a changed name shows on both boards.
 
 **App and search** (phase 6): installable (manifest, a service worker caching the app shell,
-sounds and fonts; the API is never cached). The home page ends with an Install as an app section, with an Install now
+sounds and fonts; the API is never cached). The home page has an Install as an app button (and the game menu has Install app) opening a sheet with an Install now
 link that opens the browser's install dialog where it has one (Android, Windows/desktop Chrome and Edge) and steps
-for iPhone/iPad, Mac Safari and other Android browsers; The game menu has Install app. The screen stays awake during a game. Icons (two dice in front of a synthwave sunset; app, maskable, Apple, favicons) and
+for iPhone/iPad, Mac Safari and other Android browsers. The screen stays awake during a game. Icons (two dice in front of a synthwave sunset; app, maskable, Apple, favicons) and
 the 1200x630 share image are drawn in scripts/art/ and rendered by scripts/icons.mjs. SEO: title,
 description, canonical, Open Graph and Twitter cards, JSON-LD, robots.txt (sessions disallowed)
 and sitemap.xml; session pages are marked noindex.
@@ -208,10 +264,22 @@ the page, when Settings opens and shortly after a change. Full screen is an icon
 right (home and game) that switches between its two states, hidden where it doesn't apply (no
 browser support, e.g. iPhone; or the installed app on a phone or tablet).
 
-**Ending a session**: each game under Your sessions on the home page has an × to end it (after a
-confirm), for both players: the server deletes it, and the other player, if they have it open, is
-sent home with "Ann left the session." Ended games are kept marked as ended in the browser (not
-deleted), so syncing removes them on the player's other devices instead of bringing them back.
+**Home page** (compact, never scrolls on a phone in portrait or landscape): the app icon as the logo, the
+Radgammon title and a narrow tagline over a few lines, "Playing as Ann · Edit", then big buttons: New game, Join a game and Your
+sessions (with a count of games going), each opening a sheet; Install as an app below where it
+applies; at the bottom, a small note that your name and games are saved in this browser, with a
+link to Settings to sync them to other devices. Landscape phones put the logo and name on the left, the buttons on the right. Content
+starts below the fixed corner buttons (settings, full screen), so they never cover anything.
+
+**Ending a session**: each game in the Your sessions sheet has an × to end it (after a
+confirm), for both players. Once both players have joined, an ended session is kept on the server,
+read-only (nothing can be played or chatted, the clock stops; it expires like any session, 90 days
+after it ended): both players see the final board with a "Session ended" card (who ended it, the
+score, Scoreboard, Home), and it moves to a folded **Ended sessions (n)** section in the Your
+sessions sheet (their × just removes it from the list). Anyone else who opens the link or enters the
+code sees "This session has ended", the score and the Scoreboard. A session nobody else joined is
+deleted and just disappears. Saved sessions carry `over` (ended, kept to look at) or `ended`
+(gone, hidden; kept so syncing removes it on the player's other devices).
 The ⋯ menu has no Home item (the arrow by the game code does that).
 
 **Playing the computer**: a Play the computer card on the home page (level Easy / Medium / Hard,
@@ -238,7 +306,7 @@ stake already wins, take when dropping loses the match, the trailer's free doubl
 3. ✅ Board rendering and tap/drag input with undo/confirm
 4. ✅ Dice, doubling cube UI, end of game, scoring, rematch, series, dice stats; less cluttered
    layout with landscape sidebar, chat/log drawer, reactions by the player's name
-5. Sounds ✅, animations ✅ (checkers, dice, cube), chat and reactions ✅; win celebration still to do
+5. ✅ Sounds, animations (checkers, dice, cube), chat and reactions, win celebration and feel-good moments
 6. ✅ PWA (manifest, service worker, install prompt per platform), fullscreen, wake lock, icons,
    social image, SEO metadata, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting
