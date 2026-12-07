@@ -247,7 +247,7 @@ function sessionsSheet() {
   fill();
 }
 
-/** The New game sheet: the format (scoring, match length, Crawford, timer), then Create. */
+/** The Host a game sheet: the format (scoring, match length, Crawford, timer), then Create game. */
 function newGameSheet(name) {
   const mode = h(
     'select',
@@ -297,7 +297,7 @@ function newGameSheet(name) {
     crawfordInfo.setAttribute('hidden', '');
   });
   const error = h('p', { class: 'error', role: 'alert' });
-  const submit = h('button', { type: 'submit', class: 'primary' }, 'Create');
+  const submit = h('button', { type: 'submit', class: 'primary' }, 'Create game');
   const form = h(
     'form',
     {
@@ -329,7 +329,7 @@ function newGameSheet(name) {
     error,
     submit,
   );
-  const s = sheet('New game', form);
+  const s = sheet('Host a game', form);
 }
 
 /**
@@ -398,7 +398,7 @@ function computerSheet(name) {
 const timerText = (t) => (!t ? 'No timer' : t < 60 ? `${t} s` : `${t / 60} min`);
 
 /**
- * The Play someone online sheet: tick every format and timer you'd play (remembered); you're
+ * The Find an opponent sheet: tick every format and timer you'd play (remembered); you're
  * paired with someone who ticked at least one of each of the same, playing the longest you share.
  */
 function findSheet() {
@@ -457,7 +457,7 @@ function findSheet() {
     error,
     h('button', { type: 'submit', class: 'primary' }, prefs.active ? 'Update search' : 'Find an opponent'),
   );
-  const s = sheet('Play someone online', form);
+  const s = sheet('Find an opponent', form);
 }
 
 /** A found game's options in words: "a match to 7, no timer". */
@@ -565,6 +565,37 @@ function findScreen() {
   };
 }
 
+/** The computer's level in a saved computer game, e.g. "Hard". */
+const botLevelName = (local) => LEVELS[local.level]?.label ?? 'Medium';
+
+/**
+ * The Play a friend sheet: host a new game (pick the format, then send the link or code) or join
+ * the one a friend started (their code or link).
+ */
+function friendSheet(name) {
+  const choice = (label, about, onclick) =>
+    h(
+      'button',
+      { type: 'button', class: 'bigbtn choice', onclick },
+      h('span', { class: 'bigtxt' }, h('b', {}, label), h('small', {}, about)),
+    );
+  const s = sheet(
+    'Play a friend',
+    h(
+      'div',
+      { class: 'choices' },
+      choice('Host a game', 'Pick the format, then send your friend the link or code', () => {
+        s.close();
+        newGameSheet(name);
+      }),
+      choice('Join a game', 'Enter the code or link your friend sent you', () => {
+        s.close();
+        joinSheet();
+      }),
+    ),
+  );
+}
+
 /** The Join sheet: a code (or a link), then Join. */
 function joinSheet() {
   const code = h('input', {
@@ -599,9 +630,10 @@ function joinSheet() {
 }
 
 /**
- * The home screen, made to fit any phone without scrolling: the logo, your name, and three
- * buttons (New game, Join, Your sessions) that open sheets; Install app where it applies. The
- * settings and full screen buttons sit in the top right corner, in space kept clear for them.
+ * The home screen, made to fit any phone without scrolling: the logo, your name, and big buttons
+ * (Play a friend, Find an opponent, Play the computer, Your sessions) that open sheets, each with
+ * a line saying what it does; Install app where it applies. The settings and full screen buttons
+ * sit in the top right corner, in space kept clear for them.
  */
 function homeScreen() {
   leave?.(); // (redrawn in place, e.g. after a sync)
@@ -626,7 +658,7 @@ function homeScreen() {
   };
 
   // The name: shown as "Playing as Ann [Edit]" once saved; Edit opens a box with Save. Until a
-  // name is saved, the box is open and New game and Join wait.
+  // name is saved, the box is open and the buttons wait.
   const nameBox = h('div', { class: 'namebox' });
   function showName() {
     const n = cleanName(savedName());
@@ -665,8 +697,15 @@ function homeScreen() {
   const local = savedLocal();
   const count = saved.length + ended.length + (local ? 1 : 0);
   const going = saved.length + (local ? 1 : 0); // games in progress, on the button
-  const big = (label, cls, onclick, extra = null) =>
-    h('button', { type: 'button', class: `bigbtn ${cls}`, onclick }, label, extra);
+  // A big button: what it is, and a line saying what happens.
+  const big = (label, about, cls, onclick, extra = null) =>
+    h(
+      'button',
+      { type: 'button', class: `bigbtn ${cls}`, onclick },
+      h('span', { class: 'bigtxt' }, h('b', {}, label), about ? h('small', {}, about) : null),
+      extra,
+    );
+  const searching = seekPrefs().active;
   app.replaceChildren(
     // Top right: settings (play options, syncing) and full screen.
     h(
@@ -688,7 +727,7 @@ function homeScreen() {
       h(
         'p',
         { class: 'tagline' },
-        'Play backgammon online with a friend, or the computer. Free, no accounts.',
+        'Backgammon with a friend, someone new or the computer. Free, no accounts.',
       ),
       nameBox,
       error,
@@ -696,28 +735,36 @@ function homeScreen() {
     h(
       'div',
       { class: 'actions' },
-      big('New game', 'primary', () => {
+      big('Play a friend', 'Start a game and send them the link, or join theirs', 'primary', () => {
         const n = takeName();
-        if (n) newGameSheet(n);
+        if (n) friendSheet(n);
       }),
       big(
-        'Play someone online',
+        'Find an opponent',
+        searching ? 'Looking now…' : 'Get matched with another player online',
         '',
         () => {
           if (!takeName()) return;
-          if (seekPrefs().active) go('/find');
+          if (searching) go('/find');
           else findSheet();
         },
-        seekPrefs().active ? h('span', { class: 'pulse', 'aria-hidden': 'true' }) : null,
+        searching ? h('span', { class: 'pulse', 'aria-hidden': 'true' }) : null,
       ),
-      big('Join a game', '', () => takeName() && joinSheet()),
-      big('Play the computer', '', () => {
-        const n = takeName();
-        if (n) computerSheet(n);
-      }),
+      big(
+        'Play the computer',
+        local
+          ? `Carry on: ${local.session.series.points[0]}–${local.session.series.points[1]} vs. ${botLevelName(local)}`
+          : 'Easy, Medium or Hard · works offline',
+        '',
+        () => {
+          const n = takeName();
+          if (n) computerSheet(n);
+        },
+      ),
       count
         ? big(
             'Your sessions',
+            null,
             '',
             () => sessionsSheet(),
             going ? h('span', { class: 'count' }, String(going)) : null,

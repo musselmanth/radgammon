@@ -267,8 +267,11 @@ right (home and game) that switches between its two states, hidden where it does
 browser support, e.g. iPhone; or the installed app on a phone or tablet).
 
 **Home page** (compact, never scrolls on a phone in portrait or landscape): the app icon as the logo, the
-Radgammon title and a narrow tagline over a few lines, "Playing as Ann · Edit", then big buttons: New game, Join a game and Your
-sessions (with a count of games going), each opening a sheet; Install as an app below where it
+Radgammon title and a narrow tagline over a few lines, "Playing as Ann · Edit", then big buttons,
+each with a short line under its name saying what it does: Play a friend (a sheet: Host a game,
+which picks the format and creates it, or Join a game, with their code or link), Find an opponent
+(matchmaking), Play the computer (says the score of a saved game) and Your sessions (with a count
+of games going), each opening a sheet; the online counts under them; Install as an app below where it
 applies; at the bottom, a small note that your name and games are saved in this browser, with a
 link to Settings to sync them to other devices. Landscape phones put the logo and name on the left, the buttons on the right. Content
 starts below the fixed corner buttons (settings, full screen), so they never cover anything.
@@ -284,7 +287,7 @@ deleted and just disappears. Saved sessions carry `over` (ended, kept to look at
 (gone, hidden; kept so syncing removes it on the player's other devices).
 The ⋯ menu has no Home item (the arrow by the game code does that).
 
-**Playing the computer**: a Play the computer card on the home page (level Easy / Medium / Hard,
+**Playing the computer**: a Play the computer button on the home page (level Easy / Medium / Hard,
 points tally or a match). The game runs entirely in the browser, offline too: local.js stands in
 for the server, running the same session rules (worker/sessionState.js) and messages, so the game
 screen is the same (no invite code, no chat: just the game log). One computer game is kept at a
@@ -301,7 +304,7 @@ Easy: no look-ahead plus a little / a lot of random noise. wildbg plays money-st
 awareness); our cube rules of thumb add the basics of match play (no pointless doubles when the
 stake already wins, take when dropping loses the match, the trailer's free double).
 
-**Playing someone online** (matchmaking with strangers): Play someone online on the home page
+**Playing someone online** (matchmaking with strangers): Find an opponent on the home page
 opens a sheet of chips: tick every format (points tally, match lengths) and every turn timer you'd
 play (remembered). Two players pair only if they share at least one format and one timer; their
 game uses the longest they share (a points tally counts as longer than any match, no timer as
@@ -333,4 +336,4 @@ shared/matchmaking.js.
    social image, SEO metadata, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting
 8. ✅ Computer opponent (Easy / Medium / Hard, offline) using wildbg's networks
-9. ✅ Matchmaking with strangers (Play someone online)
+9. ✅ Matchmaking with strangers (Find an opponent)

@@ -1644,6 +1644,31 @@ body.gl3d .dcube.can {
   font-size: 18px;
   font-weight: 700;
 }
+.bigtxt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1.2;
+}
+.bigtxt small {
+  font-size: 12.5px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.bigbtn:has(small) {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+/* Play a friend: Host or Join, one under the other. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choices .bigbtn {
+  min-height: 64px;
+}
 .bigbtn .count {
   min-width: 24px;
   padding: 1px 7px;
