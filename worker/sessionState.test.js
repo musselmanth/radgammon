@@ -83,6 +83,9 @@ describe('protocol helpers', () => {
       timer: 60,
     });
     expect(() => cleanOptions({ mode: 'match', matchLength: 4 })).toThrow();
+    expect(cleanOptions({ mode: 'match', matchLength: 25 }).matchLength).toBe(25); // tournament length
+    expect(cleanOptions({ mode: 'match' }).matchLength).toBe(7); // the default
+    expect(() => cleanOptions({ mode: 'match', matchLength: 23 })).toThrow();
     expect(() => cleanOptions({ timer: 45 })).toThrow();
   });
 

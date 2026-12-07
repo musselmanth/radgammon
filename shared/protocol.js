@@ -29,7 +29,7 @@
  * `plays` list (that can be large); clients rebuild it with restoreGame().
  */
 import { legalPlays } from './rules.js';
-import { MATCH_LENGTHS } from './series.js';
+import { MATCH_LENGTHS, DEFAULT_MATCH } from './series.js';
 
 /** Characters used in session codes: no 0/O/1/I lookalikes. */
 export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -82,7 +82,7 @@ export function cleanChat(text) {
 export function cleanOptions(o = {}) {
   const mode = o.mode ?? 'tally';
   if (mode !== 'tally' && mode !== 'match') throw new Error('Bad scoring mode');
-  const matchLength = mode === 'match' ? Number(o.matchLength ?? 5) : null;
+  const matchLength = mode === 'match' ? Number(o.matchLength ?? DEFAULT_MATCH) : null;
   if (mode === 'match' && !MATCH_LENGTHS.includes(matchLength)) throw new Error('Bad match length');
   const timer = Number(o.timer ?? 0);
   if (!TIMER_OPTIONS.includes(timer)) throw new Error('Bad timer');

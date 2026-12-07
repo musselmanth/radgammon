@@ -14,7 +14,7 @@ import { fullscreenButton } from './fullscreen.js';
 import { openSettings } from './settings.js';
 import { installSheet } from './install.js';
 import { cleanName, restoreGame, REACTIONS, TIMER_OPTIONS } from '../shared/protocol.js';
-import { MATCH_LENGTHS } from '../shared/series.js';
+import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
 import { apply, newGame, canDouble, canConfirm, legalNext } from '../shared/game.js';
 import { pipCount } from '../shared/rules.js';
 
@@ -539,7 +539,9 @@ export function sessionScreen(app, code, go) {
     const length = h(
       'select',
       {},
-      MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === (o.matchLength ?? 5) }, `to ${n}`)),
+      MATCH_LENGTHS.map((n) =>
+        h('option', { value: n, selected: n === (o.matchLength ?? DEFAULT_MATCH) }, `to ${n}`),
+      ),
     );
     const crawford = h('input', { type: 'checkbox', checked: o.mode !== 'match' || o.crawford });
     const timer = h(

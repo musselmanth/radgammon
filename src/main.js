@@ -12,7 +12,7 @@ import { icon } from './dom.js';
 import './sync.js'; // keeps name, games and settings synced across devices (when set up)
 import { sessionScreen } from './session.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
-import { MATCH_LENGTHS } from '../shared/series.js';
+import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
 
 const app = document.getElementById('app');
 
@@ -79,7 +79,7 @@ function homeScreen() {
   const length = h(
     'select',
     { id: 'length' },
-    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === 5 }, `to ${n}`)),
+    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === DEFAULT_MATCH }, `to ${n}`)),
   );
   const crawford = h('input', { type: 'checkbox', id: 'crawford', checked: true });
   const timer = h(

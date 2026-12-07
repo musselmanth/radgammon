@@ -8,7 +8,7 @@ import { destinations, diceToPlay, other, BAR, OFF } from '../shared/rules.js';
 import { createDie, use3d, redraw } from './gfx.js';
 import * as sound from './sound.js';
 
-const MAX_STACK = 5; // checkers drawn on a point before the rest become a number
+const MAX_STACK = 5; // checkers in a row on a point; more pile on top of them
 const MAX_BAR = 4;
 const DRAG_START_PX = 8;
 
@@ -179,18 +179,30 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
 
   /** A point: its triangle plus the checkers stacked from the edge. */
   function pointCell(i, side, seat, count, lifted) {
-    const c = stackCell(`point ${side}`, seat, count, MAX_STACK, lifted);
+    const c = stackCell(`point ${side}`, seat, count, MAX_STACK, lifted, true);
     c.prepend(div('tri'));
     mark(c, i);
     return c;
   }
 
-  /** A cell with a stack of `count` checkers for `seat`, extras shown as a number on the last one. */
-  function stackCell(cls, seat, count, max, lifted) {
+  /**
+   * A cell with a stack of `count` checkers for `seat`. On a point (`layered`), past `max` they pile
+   * up like on a real board: checkers 6-10 lie on top of the first five, 11-15 on those, each layer
+   * shifted a little toward the tip so it shows (raised in 3D too). Elsewhere (the bar) the extras
+   * are just counted. The total shows on the top checker once there are more than `max`.
+   */
+  function stackCell(cls, seat, count, max, lifted, layered = false) {
     const stack = div('stack');
-    const shown = Math.min(count, max);
+    const shown = layered ? count : Math.min(count, max);
     for (let k = 0; k < shown; k++) {
       const ch = div(`checker c${seat}`);
+      const layer = Math.floor(k / max);
+      if (layer) {
+        ch.classList.add('up');
+        ch.dataset.layer = layer;
+        ch.style.setProperty('--pos', k % max);
+        ch.style.setProperty('--layer', layer);
+      }
       if (k === shown - 1) {
         if (count > max) ch.append(div('n', String(count)));
         ch.classList.add('top');
@@ -300,7 +312,31 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
       undo.setAttribute('aria-label', 'Undo');
       buttons.left.append(undo, button('Confirm', 'confirm primary', onConfirm, v.canConfirm));
     }
+    requestAnimationFrame(tuckBadges);
   }
+
+  /**
+   * The dice rest in the middle of a half, right where the points' tips carry their destination
+   * badges: move any badge that would cover a die just clear of it (up for the top points, down
+   * for the bottom ones), so the die's number always shows.
+   */
+  function tuckBadges() {
+    const dice = [...el.querySelectorAll('.dicetray:not([hidden]) .die')]
+      .map((d) => d.getBoundingClientRect())
+      .filter((r) => r.width);
+    for (const b of el.querySelectorAll('.point .badge')) {
+      b.style.translate = '';
+      const r = b.getBoundingClientRect();
+      const up = !!b.closest('.top');
+      let shift = 0;
+      for (const d of dice) {
+        if (r.right <= d.left || r.left >= d.right || r.bottom <= d.top || r.top >= d.bottom) continue;
+        shift = up ? Math.min(shift, d.top - 3 - r.bottom) : Math.max(shift, d.bottom + 3 - r.top);
+      }
+      if (shift) b.style.translate = `0 ${shift}px`;
+    }
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(tuckBadges));
 
   /**
    * The doubling cube on the bar: in the middle when nobody owns it (showing 64), at the owner's

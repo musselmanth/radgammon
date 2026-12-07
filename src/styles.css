@@ -974,6 +974,18 @@ body.playing #app {
 .checker.c1 {
   background: var(--cyan-checker);
 }
+/* A checker in a second or third layer on a point (6+): on top of the row, a little toward the tip. */
+.checker.up {
+  position: absolute;
+  left: 4%;
+  top: 0;
+  translate: 0 calc((var(--pos) + var(--layer) * 0.4) * 100%);
+}
+.bottom .checker.up {
+  top: auto;
+  bottom: 0;
+  translate: 0 calc((var(--pos) + var(--layer) * 0.4) * -100%);
+}
 .checker .n {
   position: absolute;
   inset: 0;
@@ -1226,6 +1238,10 @@ body.gl3d .selected .checker.top {
   box-shadow:
     0 0 0 2px #fff,
     0 0 14px 3px var(--yellow);
+}
+/* A layered checker's translate traps its number below the canvas: lift it (it's see-through here). */
+body.gl3d .checker.up {
+  z-index: 5;
 }
 body.gl3d .checker .n {
   z-index: 5;

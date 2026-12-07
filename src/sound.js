@@ -181,7 +181,7 @@ export function diceTrack(track, panAt, stepsPerSecond) {
     if (e.kind === 'dice') play('dice-clack', { at, pan, gain: 0.25 + 0.75 * level });
     else if (e.kind === 'checker') play('chip-collide', { at, pan, gain: 0.6 * level, rate: 1.25 });
     else if (e.kind === 'wall') play('die-hard', { at, pan, gain: 0.8 * level, rate: 0.82, lowpass: 2200 });
-    else if (e.kind === 'slide') play('die-soft', { at, pan, gain: 0.35, rate: 0.9 });
+    else if (e.kind === 'slide') play('die-soft', { at, pan, gain: 0.175 * (e.s ?? 2), rate: 0.9 });
     else {
       // A little lower than recorded, so the dice sound heavier; hard landings get a low thump.
       play(e.s > 4 ? 'die-hard' : 'die-soft', { at, pan, gain: 0.18 + 0.82 * level, rate: 0.88 });

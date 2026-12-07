@@ -6,10 +6,14 @@
  * Pure functions on plain JSON, like game.js.
  */
 
-export const MATCH_LENGTHS = [3, 5, 7, 9, 11];
+// Match lengths offered: short ones for quick casual play (3, 5), 7 to 11 as at club tournaments and
+// online, and the long matches of big tournaments (up to 25, a world championship final), where
+// the doubling cube matters most.
+export const MATCH_LENGTHS = [3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 25];
+export const DEFAULT_MATCH = 7;
 
 /** A new series. */
-export function newSeries({ mode = 'tally', matchLength = 5, crawford = true } = {}) {
+export function newSeries({ mode = 'tally', matchLength = DEFAULT_MATCH, crawford = true } = {}) {
   if (mode !== 'tally' && mode !== 'match') throw new Error('Bad mode');
   if (mode === 'match' && !MATCH_LENGTHS.includes(matchLength)) throw new Error('Bad match length');
   return {

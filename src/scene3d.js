@@ -386,22 +386,29 @@ function sceneFor(board) {
         const other = t.from.die.slot.closest('.mid')?.getBoundingClientRect() ?? half;
         t.track = throwDice([t.value], arenaFor(other), t.from.dir, obstacles).tracks[0];
       }
-      // Where this tray's first die ends up: the slid-in die comes to rest beside it.
-      const first = sc.diceBySlot.get(tray.querySelector('.die'));
-      const firstEntry = list.find((t) => t.die === first && t.track);
-      const anchor = firstEntry
-        ? { x: firstEntry.track.pos.at(-3), y: firstEntry.track.pos.at(-2) }
-        : first?.localPose(hx, hy, s)?.pos;
-      for (const t of list.filter((x) => x.kind === 'slide' || x.kind === 'throwSlide')) {
-        const a = anchor ?? { x: 0, y: 0 };
-        const target = { x: a.x + (Math.random() - 0.5) * 0.4, y: a.y + (a.y > 0 ? -1.3 : 1.3) };
-        if (t.kind === 'throwSlide') t.track = addSlide(t.track, { ...target, hold: 12 });
-        else {
+      // Then each die slides to its own slot (beside the buttons in the middle of this half), so a
+      // die never ends up under Undo, Confirm or the die picker. A die thrown on the other half
+      // first (the opening roll) is slid across the same way; one already resting there is too.
+      const slotAt = (t) => {
+        const r = t.die.slot.getBoundingClientRect();
+        if (!r.width) return null;
+        const [x, y] = sc.toWorld(r, box);
+        return { x: (x - hx) / s, y: (y - hy) / s };
+      };
+      list.forEach((t, i) => {
+        const target = slotAt(t);
+        const lift = 0.6 + i * 0.7; // the second rides higher, so two dice crossing don't meet
+        if (t.kind === 'throw') {
+          if (target && t.track) t.track = addSlide(t.track, { ...target, hold: 18, lift, soft: true });
+        } else if (t.kind === 'throwSlide') {
+          if (target) t.track = addSlide(t.track, { ...target, hold: 12, lift });
+        } else {
           const start = t.from.die.localPose(hx, hy, s);
-          t.track = start ? addSlide(null, { start, ...target, hold: steps + 6 }) : null;
+          t.track = start && target ? addSlide(null, { start, ...target, hold: steps + 6, lift }) : null;
           t.from.die.hide(); // its own slot is gone: this die takes over drawing it
         }
-      }
+        if (t.track) t.track.toSlot = !!target;
+      });
       // Its sounds, panned by where on the board each impact happens.
       const panOf = (track) => (step) => {
         const k = Math.min(step, track.pos.length / 3 - 1) * 3;
@@ -439,7 +446,9 @@ function sceneFor(board) {
       const d = sc.checkerSize || r.width * 1.15;
       return { size: d, x, y: y + (CHECKER_THICKNESS * d) / 2, z: d / 2, q: ON_EDGE, edge: true };
     }
-    const z = ghost ? r.width * 0.9 : el.closest('.bar') ? sc.barHeight : 0;
+    // A checker in an upper layer of a tall stack (board.js) lies on the ones below.
+    const layer = Number(el.dataset.layer) || 0;
+    const z = ghost ? r.width * 0.9 : el.closest('.bar') ? sc.barHeight : layer * CHECKER_THICKNESS * r.width;
     // `stacked`: it lands on other checkers (for the sound); `bar`: it's on the bar.
     const stacked = !!el.previousElementSibling && !ghost;
     return { size: r.width, x, y, z, q: FLAT, edge: false, stacked, bar: !!el.closest('.bar') };
@@ -697,6 +706,7 @@ export function createDie3d(slot) {
   let active = false; // single-tap moves are using this die: it glows
   let track = null; // the throw being played back (or finished), in die-lengths around the half
   let start = 0;
+  let placed = false; // drawn somewhere already (so a moved slot is glided to, not jumped to)
   const rest = new THREE.Quaternion(); // the resting orientation when sitting on the slot
   const p = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -772,10 +782,14 @@ export function createDie3d(slot) {
     const s = r.width;
     group.scale.setScalar(s);
     if (!track) {
+      // On its slot; when the slot moves (the buttons beside it change), glide there.
       const [x, y] = sc.toWorld(r, box);
-      group.position.set(x, y, s / 2);
+      const far = Math.hypot(group.position.x - x, group.position.y - y);
+      if (!placed || far < 0.5 || far > s * 8) group.position.set(x, y, s / 2);
+      else group.position.lerp(p.set(x, y, s / 2), 0.3);
+      placed = true;
       group.quaternion.copy(rest);
-      return false;
+      return far >= 0.5 && far <= s * 8;
     }
     // The throw is recorded around the middle of this die's half of the board (in die-lengths),
     // which stays put whatever the dice slots do.
@@ -783,6 +797,12 @@ export function createDie3d(slot) {
     const done = poseAt(track, ((now - start) / 1000) * STEPS_PER_SECOND, p, q);
     group.position.set(x + p.x * s, y + p.y * s, p.z * s);
     group.quaternion.copy(q).multiply(track.fix); // physics orientation, turned so the value is up
+    placed = true;
+    if (done && track.toSlot) {
+      // Arrived on its slot: from now on it sits there (following it if the layout changes).
+      rest.copy(group.quaternion);
+      track = null;
+    }
     return !done;
   }
 

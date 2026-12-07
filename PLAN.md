@@ -29,7 +29,8 @@ This file records what was decided and why, and tracks the build phases. Update 
 
 **Game setup options** (chosen when creating a session)
 
-- Scoring mode: **Points tally** (open-ended running total) or **Match to N** (3/5/7/9/11).
+- Scoring mode: **Points tally** (open-ended running total) or **Match to N** (3, 5, 7, 9, 11, 13, 15, 17, 19, 21 or 25; 7 by default, the usual
+  club and online length; the long ones are tournament lengths, where the cube matters most).
 - **Crawford rule** toggle, match mode only, default on, with an ⓘ explanation:
   "When one player is 1 point away from winning the match, the next game is played without the
   doubling cube. This stops the trailing player from doubling every game for free, since they'd have
