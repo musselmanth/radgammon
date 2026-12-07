@@ -214,6 +214,23 @@ sent home with "Ann left the session." Ended games are kept marked as ended in t
 deleted), so syncing removes them on the player's other devices instead of bringing them back.
 The ⋯ menu has no Home item (the arrow by the game code does that).
 
+**Playing the computer**: a Play the computer card on the home page (level Easy / Medium / Hard,
+points tally or a match). The game runs entirely in the browser, offline too: local.js stands in
+for the server, running the same session rules (worker/sessionState.js) and messages, so the game
+screen is the same (no invite code, no chat: just the game log). One computer game is kept at a
+time, saved in the browser, listed first under Your sessions (× abandons it); not synced. The
+player is the host (chooses rematch formats). The computer rolls, moves, doubles, takes and
+answers resignations by itself, with short pauses so its play can be followed; it never resigns.
+The engine (src/bot/engine.js, in a Web Worker) runs wildbg's neural networks
+(github.com/carsten-wenderdel/wildbg, MIT/Apache; its strong nets from the `nets` branch, exported
+to public/ai/*.f16 by scripts/wildbg-weights.py, ~690 KB) in plain JS on our own move generator.
+We use the nets, not wildbg's WebAssembly build: that was 5 MB+ to download; ours matches its
+choices and equities exactly (tested against recorded wildbg results). Hard: one roll of
+look-ahead on the 6 best-looking plays (wildbg's full strength, ~0.2 s a turn on a PC). Medium /
+Easy: no look-ahead plus a little / a lot of random noise. wildbg plays money-style (no match
+awareness); our cube rules of thumb add the basics of match play (no pointless doubles when the
+stake already wins, take when dropping loses the match, the trailer's free double).
+
 ## Build phases
 
 1. ✅ Rules engine and tests (shared/)
@@ -225,3 +242,6 @@ The ⋯ menu has no Home item (the arrow by the game code does that).
 6. ✅ PWA (manifest, service worker, install prompt per platform), fullscreen, wake lock, icons,
    social image, SEO metadata, responsive layouts, deploy pipeline
 7. Two-browser automated test (Playwright), then real-device playtesting
+8. ✅ Computer opponent (Easy / Medium / Hard, offline) using wildbg's networks
+9. Later: matchmaking with strangers (a queue Durable Object; emoji reactions only, no chat;
+   offer the computer while waiting)

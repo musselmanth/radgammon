@@ -1,6 +1,7 @@
 // Radgammon's service worker: makes the app installable and quick to open. Pages come from the
 // network first (falling back to the last copy when offline); the built files, sounds, icons and
-// fonts come from the cache first, filled as they're used. The multiplayer API is never cached.
+// fonts come from the cache first, filled as they're used (also the computer player's networks, so
+// it plays offline). The multiplayer API is never cached.
 const CACHE = 'radgammon-v3'; // bump to refresh cached files (e.g. new icons)
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 
@@ -46,6 +47,7 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') return e.respondWith(networkFirst(req));
   const fonts = url.host === 'fonts.googleapis.com' || url.host === 'fonts.gstatic.com';
   const ours =
-    url.origin === location.origin && /^\/(assets|sounds)\/|\.(png|svg|ico|webmanifest)$/.test(url.pathname);
+    url.origin === location.origin &&
+    /^\/(assets|sounds|ai)\/|\.(png|svg|ico|webmanifest)$/.test(url.pathname);
   if (fonts || ours) e.respondWith(cacheFirst(req));
 });

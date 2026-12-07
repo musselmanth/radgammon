@@ -11,9 +11,10 @@ const LOG_KEEP = 400; // game log lines kept
 
 /**
  * Create the panel. `onSend(text)` sends a chat message; `nameOf(seat)` gives player names;
- * `mySeat()` the viewer's seat. Returns { el, addChat, setChat, addLog, clearLog }.
+ * `mySeat()` the viewer's seat; `chat: false` leaves out the chat tab. Returns { el, addChat,
+ * setChat, addLog, clearLog }.
  */
-export function createDrawer({ onSend, nameOf, mySeat }) {
+export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
   let unread = 0;
   let tab = 'chat';
   const logList = h('ul', { class: 'loglist', 'aria-live': 'polite', 'aria-label': 'Game log' });
@@ -73,7 +74,9 @@ export function createDrawer({ onSend, nameOf, mySeat }) {
     );
   const chatDown = () => (chatList.scrollTop = chatList.scrollHeight);
 
-  show('chat');
+  show(chat ? 'chat' : 'log');
+  // Without chat (a game against the computer) it's just the game log.
+  tabs.chat.hidden = !chat;
   return {
     el,
     /** Add a new chat message (counted as unread while the log tab is showing). */

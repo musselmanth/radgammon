@@ -136,6 +136,15 @@ button.info {
 .forms button[type='submit'] {
   margin-top: auto;
 }
+/* Play the computer: across the whole width, under New session and Join. */
+.forms .cpu {
+  grid-column: 1 / -1;
+}
+.cpu-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
 .namebox {
   display: flex;
   align-items: center;

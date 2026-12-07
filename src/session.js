@@ -1,8 +1,10 @@
 // The session screen at /s/CODE: picking a seat, then the table: a top bar (code, reactions,
 // chat, scoreboard, menu), the two players' chips (score, pips, clock, reaction bubbles), a status
 // line and the board. Portrait stacks these above the board; landscape puts them in a sidebar.
-// Talks to the server through net.js; moves are applied locally first (see act()).
+// Talks to the server through net.js; moves are applied locally first (see act()). A game against
+// the computer (`local`) talks to local.js instead, in the browser, with the same messages.
 import { connect } from './net.js';
+import { connectLocal } from './local.js';
 import { saveSession, forgetSession, savedName, saveName, pref, setPref } from './store.js';
 import { h, icon, popover, sheet } from './dom.js';
 import { createBoard } from './board.js';
@@ -20,8 +22,11 @@ import { pipCount } from '../shared/rules.js';
 
 const KINDS = { single: 'Single game', gammon: 'Gammon', backgammon: 'Backgammon' };
 
-/** Open session `code` inside `app`. `go(path)` navigates within the app. Returns { close }. */
-export function sessionScreen(app, code, go) {
+/**
+ * Open session `code` inside `app`, or with `local` the game against the computer. `go(path)`
+ * navigates within the app. Returns { close }.
+ */
+export function sessionScreen(app, code, go, { local = false } = {}) {
   let state = null; // the last state from the server
   let game = null; // the game on screen: the server's, plus our moves it hasn't answered yet
   const pending = new Set(); // seq numbers of our actions the server hasn't answered
@@ -39,7 +44,9 @@ export function sessionScreen(app, code, go) {
 
   // ---- Layout (built once; show() fills it in) ----
   const conn_ = h('span', { class: 'conn', role: 'status' });
-  const codeBtn = h('button', { class: 'codebtn', onclick: () => invite() }, code);
+  const codeBtn = h('button', { class: 'codebtn', onclick: () => invite(), hidden: local }, code);
+  // Saved games (for the home page's list) are online sessions; local.js keeps the computer game.
+  const save = (details) => !local && saveSession(code, details);
   const resignBtn = h(
     'button',
     { class: 'iconbtn resignbtn', 'aria-label': 'Resign', title: 'Resign', onclick: () => resign() },
@@ -59,6 +66,7 @@ export function sessionScreen(app, code, go) {
     onSend: (text) => conn.send({ type: 'chat', text }),
     nameOf: name,
     mySeat: () => state?.you,
+    chat: !local,
   });
   const chips = [chip(0), chip(1)];
   const status = h('p', { class: 'status' });
@@ -168,7 +176,7 @@ export function sessionScreen(app, code, go) {
     show();
   }
 
-  const conn = connect(code, {
+  const conn = (local ? (handlers) => connectLocal(handlers) : (handlers) => connect(code, handlers))({
     onStatus: (s) => {
       conn_.textContent = s === 'open' ? '' : s === 'connecting' ? 'Connecting…' : 'Reconnecting…';
       if (s === 'closed' && pending.size) {
@@ -179,7 +187,7 @@ export function sessionScreen(app, code, go) {
     onMessage: (msg) => {
       if (msg.type === 'seats') pickSeat(msg.seats);
       else if (msg.type === 'welcome') {
-        saveSession(code, { token: msg.token, seat: msg.seat });
+        save({ token: msg.token, seat: msg.seat });
         pending.clear();
         if (!table.isConnected) app.replaceChildren(table);
         show(msg.state);
@@ -216,12 +224,12 @@ export function sessionScreen(app, code, go) {
         go('/', { notice });
       } else if (msg.type === 'error') {
         if (msg.code === 'not-found') {
-          forgetSession(code);
+          if (!local) forgetSession(code);
           holder.replaceChildren(
             h(
               'div',
               { class: 'card' },
-              h('p', {}, `There's no session ${code}.`),
+              h('p', {}, local ? "There's no game against the computer." : `There's no session ${code}.`),
               h('button', { class: 'primary', onclick: () => go('/') }, 'Back home'),
             ),
           );
@@ -305,7 +313,7 @@ export function sessionScreen(app, code, go) {
     const me = st.you;
     const opp = 1 - me;
     const series = st.series;
-    saveSession(code, {
+    save({
       opponent: st.seats[opp]?.name ?? null,
       score: st.seats[opp] ? `${series.points[me]}–${series.points[opp]}` : null,
     });
@@ -646,7 +654,7 @@ export function sessionScreen(app, code, go) {
   /** The ⋯ menu: invite link, settings, install, home. */
   function menuItems() {
     return [
-      h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
+      local ? null : h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
       h('button', { role: 'menuitem', onclick: () => openSettings() }, 'Settings…'),
       installWay() ? h('button', { role: 'menuitem', onclick: () => installSheet() }, 'Install app') : null,
     ];

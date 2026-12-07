@@ -11,6 +11,9 @@ import { openSettings } from './settings.js';
 import { icon } from './dom.js';
 import './sync.js'; // keeps name, games and settings synced across devices (when set up)
 import { sessionScreen } from './session.js';
+import { savedLocal, startLocal, forgetLocal } from './local.js';
+import { LEVELS } from './bot/engine.js';
+import { pref, setPref } from './store.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
 import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
 
@@ -23,10 +26,17 @@ function route() {
   current?.close();
   current = null;
   const code = parseCode(location.pathname.match(/^\/s\/([^/]+)/)?.[1]);
+  const cpu = location.pathname === '/cpu'; // the game against the computer (local.js)
   // Game sessions are private links: keep them out of search results.
-  robots.content = code ? 'noindex, nofollow' : 'index, follow';
-  document.title = code ? `Radgammon · ${code}` : 'Radgammon: play backgammon online with a friend';
+  robots.content = code || cpu ? 'noindex, nofollow' : 'index, follow';
+  document.title = code
+    ? `Radgammon · ${code}`
+    : cpu
+      ? 'Radgammon · vs Computer'
+      : 'Radgammon: play backgammon online with a friend';
   if (code) current = sessionScreen(app, code, go);
+  else if (cpu && savedLocal()) current = sessionScreen(app, 'CPU', go, { local: true });
+  else if (cpu) go('/');
   else homeScreen();
 }
 const robots = document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'robots' }));
@@ -64,7 +74,18 @@ async function endSession(s) {
   homeScreen();
 }
 
-/** The home screen: saved sessions, create a session, join with a code. */
+/** Abandon the game against the computer (after asking). */
+async function endLocal() {
+  const yes = await ask('Abandon this game?', "The game against the computer can't be continued.", {
+    ok: 'Abandon game',
+    danger: true,
+  });
+  if (!yes) return;
+  forgetLocal();
+  homeScreen();
+}
+
+/** The home screen: saved sessions, create a session, join with a code, play the computer. */
 function homeScreen() {
   const name = h('input', { id: 'name', maxlength: 20, autocomplete: 'nickname', value: savedName() });
   const error = h('p', { class: 'error', role: 'alert' });
@@ -233,7 +254,75 @@ function homeScreen() {
     h('button', { type: 'submit', class: 'primary' }, 'Join'),
   );
 
+  // Play the computer: a level and a format, then straight into the game (no server needed).
+  const level = h(
+    'select',
+    { id: 'level' },
+    Object.entries(LEVELS).map(([k, L]) =>
+      h('option', { value: k, selected: k === pref('botLevel', 'medium') }, L.label),
+    ),
+  );
+  const cpuFormat = h(
+    'select',
+    { id: 'cpu-format' },
+    h('option', { value: 'tally' }, 'Points tally'),
+    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === DEFAULT_MATCH }, `Match to ${n}`)),
+  );
+  const cpu = h(
+    'form',
+    {
+      class: 'card cpu',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const n = takeName();
+        if (!n) return;
+        const old = savedLocal();
+        if (
+          old &&
+          !(await ask('Start a new game?', 'Your game against the computer will be lost.', {
+            ok: 'Start new game',
+          }))
+        )
+          return;
+        setPref('botLevel', level.value);
+        const f = cpuFormat.value;
+        startLocal(
+          n,
+          level.value,
+          f === 'tally' ? { mode: 'tally' } : { mode: 'match', matchLength: Number(f), crawford: true },
+        );
+        go('/cpu');
+      },
+    },
+    h('h2', {}, 'Play the computer'),
+    h('div', { class: 'cpu-fields' }, h('label', {}, 'Level ', level), h('label', {}, 'Scoring ', cpuFormat)),
+    h('button', { type: 'submit', class: 'primary' }, 'Play'),
+  );
+
   const saved = savedSessions();
+  const local = savedLocal();
+  const localRow = local
+    ? h(
+        'li',
+        {},
+        h(
+          'a',
+          { href: '/cpu', onclick: (e) => (e.preventDefault(), go('/cpu')) },
+          `vs. ${local.session.seats[1].name}, ${local.session.series.points[0]}–${local.session.series.points[1]}`,
+          h('span', { class: 'code' }, 'CPU'),
+        ),
+        h(
+          'button',
+          {
+            class: 'iconbtn end-btn',
+            'aria-label': 'Abandon the game against the computer',
+            title: 'Abandon this game',
+            onclick: () => endLocal(),
+          },
+          icon('close'),
+        ),
+      )
+    : null;
   const installSection = installCard();
   app.replaceChildren(
     ...[
@@ -252,7 +341,7 @@ function homeScreen() {
       h(
         'p',
         { class: 'tagline' },
-        'Play backgammon online with a friend. Free, no accounts: create a game and send the code.',
+        'Play backgammon online with a friend, or against the computer. Free, no accounts: create a game and send the code.',
       ),
       nameBox,
       h(
@@ -261,7 +350,7 @@ function homeScreen() {
         'Saved in this browser. If you change it, your games show the new name.',
       ),
       error,
-      saved.length
+      saved.length || localRow
         ? h(
             'section',
             { class: 'card saved' },
@@ -269,6 +358,7 @@ function homeScreen() {
             h(
               'ul',
               {},
+              localRow,
               saved.map((s) =>
                 h(
                   'li',
@@ -295,7 +385,7 @@ function homeScreen() {
             ),
           )
         : null,
-      h('div', { class: 'forms' }, create, join),
+      h('div', { class: 'forms' }, create, join, cpu),
       installSection, // installing as an app, at the bottom
     ].filter(Boolean), // (skip the parts that aren't there, e.g. no saved games)
   );
