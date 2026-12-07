@@ -379,7 +379,8 @@ export const STEPS_PER_SECOND = 1 / STEP;
  * Add a slide to a die's track: after holding still for `hold` steps, it slides from where the
  * track ends to (x, y) on the board, lifting a little (over the bar), keeping its orientation.
  * With no track yet, `start` ({ pos, quat }: where it is now, drawn orientation) begins one.
- * `lift`: how high it rises on the way (die-lengths); `soft`: quieter (tidying up after a throw).
+ * `lift`: how high it rises on the way (die-lengths); `soft`: quieter and twice as quick (tidying
+ * up after a throw).
  */
 export function addSlide(track, { start, x, y, hold = 0, lift = 0.6, soft = false }) {
   const pos = track ? Array.from(track.pos) : [start.pos.x, start.pos.y, start.pos.z];
@@ -393,7 +394,8 @@ export function addSlide(track, { start, x, y, hold = 0, lift = 0.6, soft = fals
   };
   for (let i = 0; i < hold; i++) push(x0, y0, z0);
   const dist = Math.hypot(x - x0, y - y0);
-  const n = Math.round(36 + dist * 5); // a quick push: about 0.3 s, longer across the board
+  // A quick push: about 0.3 s, longer across the board (half that when tidying up).
+  const n = Math.max(8, Math.round((36 + dist * 5) * (soft ? 0.5 : 1)));
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; // ease in and out

@@ -447,7 +447,7 @@ function sceneFor(board) {
         const target = slot ?? beside;
         const lift = 0.6 + i * 0.7; // the second rides higher, so two dice crossing don't meet
         if (t.kind === 'throw') {
-          if (slot && t.track) t.track = addSlide(t.track, { ...slot, hold: 18, lift, soft: true });
+          if (slot && t.track) t.track = addSlide(t.track, { ...slot, hold: 4, lift, soft: true });
         } else if (t.kind === 'throwSlide') {
           t.track = addSlide(t.track, { ...target, hold: 12, lift });
         } else {
