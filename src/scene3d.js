@@ -451,8 +451,16 @@ function sceneFor(board) {
         } else if (t.kind === 'throwSlide') {
           t.track = addSlide(t.track, { ...target, hold: 12, lift });
         } else {
-          const start = t.from.die.localPose(hx, hy, s);
-          t.track = start ? addSlide(null, { start, ...target, hold: steps + 6, lift }) : null;
+          // From where the other die is; if it's still tumbling, it finishes first (and shows its
+          // real value) before sliding over.
+          const rest = t.from.die.remainder(hx, hy, s, now);
+          const start = rest ? null : t.from.die.localPose(hx, hy, s);
+          const hold = Math.max(6, steps + 6 - (rest ? rest.pos.length / 3 : 0));
+          t.track = rest
+            ? addSlide(rest, { ...target, hold, lift })
+            : start
+              ? addSlide(null, { start, ...target, hold, lift })
+              : null;
           t.from.die.hide(); // its own slot is gone: this die takes over drawing it
         }
         if (t.track) t.track.toSlot = !!slot;
@@ -783,7 +791,35 @@ export function createDie3d(slot) {
   const rest = new THREE.Quaternion(); // the resting orientation when sitting on the slot
   const p = new THREE.Vector3();
   const q = new THREE.Quaternion();
-  const die = { slot, place, play, localPose, hide, recolour: () => applyLook() };
+  let origin = null; // where the throw being played back is centred (world units: its half's middle)
+  const die = { slot, place, play, localPose, remainder, hide, recolour: () => applyLook() };
+
+  /**
+   * The rest of a throw still under way, from `now`, as a track around (hx, hy) (scale s): for
+   * another die taking over from this one (the opening die sliding across) to finish the tumble
+   * first, so it lands on its real value before it moves. Null once it has landed.
+   */
+  function remainder(hx, hy, s, now) {
+    if (!track || !origin) return null;
+    const n = track.pos.length / 3;
+    const step = Math.floor(((now - start) / 1000) * STEPS_PER_SECOND);
+    if (step >= n - 1) return null;
+    const dx = (origin[0] - hx) / s;
+    const dy = (origin[1] - hy) / s;
+    const pos = track.pos.slice(step * 3);
+    for (let k = 0; k < pos.length; k += 3) {
+      pos[k] += dx;
+      pos[k + 1] += dy;
+    }
+    // Its sounds were already played by this die.
+    return {
+      pos,
+      quat: track.quat.slice(step * 4),
+      fix: track.fix,
+      roll: new Float32Array(n - step),
+      events: [],
+    };
+  }
 
   /** Where it's drawn now, in die-lengths around (hx, hy), and its drawn orientation; or null. */
   function localPose(hx, hy, s) {
@@ -881,6 +917,7 @@ export function createDie3d(slot) {
       // The throw is recorded around the middle of this die's half of the board (in die-lengths),
       // which stays put whatever the dice slots do.
       const [x, y] = sc.toWorld(slot.closest('.mid').getBoundingClientRect(), box);
+      origin = [x, y];
       done = poseAt(track, ((now - start) / 1000) * STEPS_PER_SECOND, p, q);
       group.position.set(x + p.x * s, y + p.y * s, p.z * s);
       group.quaternion.copy(q).multiply(track.fix); // physics orientation, turned so the value is up
@@ -918,6 +955,7 @@ export function createDie3d(slot) {
   return {
     slot,
     localPose, // for another die sliding in from this one
+    remainder, // (and the rest of its throw, if it has not landed yet)
     hide,
     hit,
     rect,

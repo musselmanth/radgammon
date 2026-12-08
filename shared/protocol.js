@@ -54,6 +54,9 @@ export const TIMEOUTS_TO_FORFEIT = 3; // timers run out this many times in a row
 export const REPLAY_ROLL_MS = 1600;
 export const REPLAY_MOVE_MS = 550;
 export const FORCED_MOVE_MS = 350;
+// After a tied opening roll: time to see both dice land and the "Tie!" message before rolling
+// again (the Roll button, and the computer, wait this long).
+export const TIE_PAUSE_MS = 2800;
 
 /** Whether clients replay these events step by step: a timeout, or moves the game made. */
 export const isReplayed = (events) => events.some((e) => e.type === 'timeout' || e.forced);

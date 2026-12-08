@@ -26,6 +26,7 @@ import {
   REPLAY_ROLL_MS,
   REPLAY_MOVE_MS,
   FORCED_MOVE_MS,
+  TIE_PAUSE_MS,
   isReplayed,
 } from '../shared/protocol.js';
 import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
@@ -442,6 +443,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     if (gen !== generation) return;
     timedOut = null;
     autoplay = false;
+    if (msg.events.some((e) => e.type === 'opening-tie')) holdRoll(TIE_PAUSE_MS);
     show(
       msg.state,
       msg.events.filter((e) => e.replayed !== gen),
@@ -592,6 +594,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       canMove: live && g.phase === 'moving' && g.turn === me,
       canRoll:
         live &&
+        Date.now() >= rollHeldUntil &&
         ((g.phase === 'opening' && g.opening[me] === null) ||
           (g.phase === 'start' && g.turn === me && !g.resign)),
       canDouble: live && canDouble(g, me),
@@ -616,6 +619,13 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     (g.auto ?? []).length === g.played.length &&
     (g.auto ?? []).every(Boolean);
 
+  /** Keep the Roll button away for `ms` (after a tie: see both dice and the message first). */
+  let rollHeldUntil = 0;
+  function holdRoll(ms) {
+    rollHeldUntil = Date.now() + ms;
+    setTimeout(() => state && show(), ms + 20);
+  }
+
   /** A message over the board for what's easy to miss: no moves after a roll, a tied opening roll. */
   function notice(e) {
     const g = game;
@@ -623,7 +633,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     const who = (p) => (p === state.you ? 'You' : name(p));
     if (e.type === 'opening-tie') {
       const v = g?.openingTie?.[0];
-      banner(el, 'Tie!', v ? `You both rolled ${v}: roll again` : 'Roll again', { delay: 900 });
+      // Once the dice have landed; the Roll button comes back as it fades (holdRoll).
+      banner(el, 'Tie!', v ? `You both rolled ${v}: roll again` : 'Roll again', { delay: 1000, life: 2 });
     } else if (
       e.type === 'roll' &&
       g?.phase === 'moving' &&

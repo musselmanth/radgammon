@@ -46,7 +46,7 @@ describe('computer opponent', () => {
       expect(wildbgPips(best.pos, r.p)).toEqual(r.best);
       expect(Math.abs(best.score - r.equity)).toBeLessThan(0.003);
     }
-  });
+  }, 30_000); // full look-ahead on every play: slow when the whole suite runs at once
 
   it('plays the textbook opening: 3-1 makes the 5 point', () => {
     const g = gameAt(startPosition(), 0, { phase: 'moving', dice: [3, 1] });

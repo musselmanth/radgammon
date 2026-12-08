@@ -2070,27 +2070,30 @@ button.primary.danger {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 12px 26px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(18, 12, 44, 0.92);
-  box-shadow:
-    0 8px 30px rgba(0, 0, 0, 0.5),
-    0 0 24px color-mix(in srgb, var(--yellow) 25%, transparent);
   text-align: center;
   white-space: nowrap;
   transform: translate(-50%, -50%);
   animation: fx-banner 2.2s ease forwards;
 }
+/* Just text on the board: a dark halo keeps it readable over checkers and dice. */
 .fx-banner b {
   font-family: var(--num);
-  font-size: 26px;
+  font-size: 34px;
   letter-spacing: 0.03em;
   color: var(--yellow);
+  text-shadow:
+    0 0 3px #000,
+    0 0 10px rgba(0, 0, 0, 0.9),
+    0 0 22px color-mix(in srgb, var(--yellow) 55%, transparent);
 }
 .fx-banner span {
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 700;
   color: #fff;
+  text-shadow:
+    0 0 3px #000,
+    0 0 8px rgba(0, 0, 0, 0.95),
+    0 1px 2px #000;
 }
 @keyframes fx-banner {
   0% {

@@ -234,8 +234,8 @@ export function word(text, x, y, { color: c = color('--yellow'), size = 34, life
 }
 
 /**
- * A message card popping up over the middle of `el` (the board) for a moment, then fading: "No
- * moves" / "You can't play 6-5". Plain and readable, unlike word(); a new one replaces the last.
+ * A message popping up as text over the middle of `el` (the board) for a moment, then fading: "No
+ * moves" / "You can't play 6-5". Steadier and plainer than word(); a new one replaces the last.
  */
 export function banner(el, title, text = '', { life = 2.2, delay = 0 } = {}) {
   setTimeout(() => {

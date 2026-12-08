@@ -7,6 +7,7 @@
 import * as S from '../worker/sessionState.js';
 import { botStep, stillValid } from './bot/driver.js';
 import { LEVELS } from './bot/engine.js';
+import { TIE_PAUSE_MS } from '../shared/protocol.js';
 
 const KEY = 'radgammon.cpu'; // { session, level }
 export const BOT = 1; // the computer's seat
@@ -89,6 +90,7 @@ export function connectLocal({ onMessage, onStatus }) {
   let closed = false;
   let busy = false;
   let passTimer = null; // the next tick (see schedule)
+  let tieAt = 0; // when the last opening roll tied (the computer waits to roll again, as the player does)
   const connected = [true, true];
   // Messages arrive a moment later, as from a server: the game screen notes an action as pending
   // after sending it, so its answer mustn't come back inside send().
@@ -97,6 +99,7 @@ export function connectLocal({ onMessage, onStatus }) {
   /** Save, and send the player the new state with what happened. */
   function changed(events, ack) {
     version++;
+    if (events.some((e) => e.type === 'opening-tie')) tieAt = Date.now();
     store({ session, level: saved.level });
     const msg = { type: 'state', state: S.viewFor(session, 0, connected, Date.now()), events };
     if (ack !== undefined) msg.ack = ack;
@@ -172,7 +175,8 @@ export function connectLocal({ onMessage, onStatus }) {
       // Answering takes a moment; moving waits for its dice to land first.
       const first =
         g.phase === 'doubled' || g.resign ? PAUSE.answer : g.phase === 'moving' ? PAUSE.landed : PAUSE.think;
-      await wait(Math.max(0, first - (Date.now() - began)));
+      // (After a tie, not before the player has seen it.)
+      await wait(Math.max(0, first - (Date.now() - began), tieAt + TIE_PAUSE_MS - Date.now()));
       for (const [i, msg] of steps.entries()) {
         if (closed || version !== start + i) return; // the player did something meanwhile: rethink
         if (!stillValid(session, msg)) return; // e.g. the game made that (forced) move itself: rethink

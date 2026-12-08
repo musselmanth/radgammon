@@ -78,7 +78,8 @@ This file records what was decided and why, and tracks the build phases. Update 
   the server's value lands face up (the idea from threejs-dice). Tilted landings are re-thrown.
 - Opening roll: each player's die is thrown on their own side and stays where it lands. The first
   turn is played with those two dice: the loser's slides across the bar to sit beside the winner's
-  and keeps the loser's colour for that turn (game.firstTurn).
+  and keeps the loser's colour for that turn (game.firstTurn). If it's still tumbling when the
+  other roll comes in, it finishes its throw (showing its real value) before sliding.
 - Checkers slide to their new place on every move (yours, the opponent's, hits, undo); borne-off
   checkers stand on edge in the tray. The cube turns over to its new value and slides to the owner.
 - Without WebGL: flat 2D checkers and cube, and flat 2D dice that don't roll.
@@ -188,7 +189,9 @@ This file records what was decided and why, and tracks the build phases. Update 
   the rest forced, auto-confirm (when on) ends it.
 - **Easy-to-miss moments get a message over the middle of the board** (fx.banner, ~2 s): a roll
   with no move ("No moves · You can't play 6-5", once the dice land), being shut out, and a tied
-  opening roll ("Tie! · You both rolled 4: roll again").
+  opening roll ("Tie! · You both rolled 4: roll again"). Just text on the board (a dark halo
+  keeps it readable), no box. After a tie the Roll button (and the computer) wait 2.8 s
+  (TIE_PAUSE_MS): the dice land, the message shows, then you roll again.
 - **Shut out**: when a turn ends and the next player couldn't move with any roll (on the bar against
   a closed board: no die value 1-6 has a legal move), their turn is skipped without a roll and play
   comes straight back ("Dave is shut out: turn skipped" in the log). Not when both are shut out.
