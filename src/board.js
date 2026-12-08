@@ -114,6 +114,10 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
   // Single-tap moves (a setting): the die value taps move by, and the moves it allows now.
   let activeDie = null;
   let tapMoves = [];
+  // The die chosen after each number of moves this turn (dieAt[n]: with n moves made), so undoing
+  // a move brings back the die that was chosen before it; for which turn (dieTurn).
+  let dieAt = [];
+  let dieTurn = null;
 
   /** Redraw from `view` (default: the last one) and the selection. */
   function render(v = view) {
@@ -131,7 +135,13 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
       // Single-tap: one die is chosen (the highest playable, unless the player picked the other);
       // every checker that can move by it is a source, and all their destinations show at once.
       const values = [...new Set(next.map((m) => m.die))];
+      const turn = `${g.turn}|${g.dice}|${g.turnStart}`;
+      if (turn !== dieTurn) [dieTurn, dieAt] = [turn, []];
+      const n = g.played.length;
+      if (n < dieAt.length - 1) activeDie = dieAt[n]; // moves were undone
       if (!values.includes(activeDie)) activeDie = values.length ? Math.max(...values) : null;
+      dieAt.length = n;
+      dieAt[n] = activeDie;
       tapMoves = next.filter((m) => m.die === activeDie);
       sources = new Set(tapMoves.map((m) => m.from));
       selected = null;
