@@ -249,14 +249,15 @@ order the dice were rolled in; a hitting move's badge is pink.
 **Chat sizes**: the chat and game log use small text (12px messages, 11.5px log, 13px tabs, input
 and Send). The chat input is under 16px, so the game screen adds maximum-scale=1 to the viewport
 while it's open (iPhones would otherwise zoom in when it's tapped).
-**Typing in landscape on a phone**: the keyboard would cover the chat box, so while it's focused
-the chat panel floats in a bar just above the keyboard (the box and the newest messages that fit;
-placed with the VisualViewport API, works on iPhone and Android), and goes back when you tap away.
-Send (or the keyboard's Send key: enterkeyhint) keeps the keyboard up for the next message.
-Messages there are one short line each ("Bob: good luck"), since a landscape keyboard leaves little
-room; hiding the keyboard (Android's hide button) ends typing too. A web page can't choose the
-keyboard or its full-screen typing mode (Chrome turns that off for pages). We don't lock the screen to landscape (iPhones
-can't; skipped on Android too).
+**Typing in landscape on a touch screen** (phones and tablets): the keyboard would cover the
+chat box, so while it's focused just the box and Send float in a bar right above the keyboard
+(placed with the VisualViewport API; the chat panel keeps its spot), and go back when you tap away,
+hide the keyboard (Android's hide button) or turn the phone to portrait. Send (or the keyboard's
+Send key: enterkeyhint) keeps the keyboard up for the next message. For iPhones (untested there):
+the page's scroll is put back after typing (Safari pans to a focused box), the bar is placed again
+once the keyboard has finished sliding up, and Send cancels the mousedown that would take the
+focus. A web page can't choose the keyboard or its full-screen typing mode (Chrome turns that off
+for pages). We don't lock the screen to landscape (iPhones can't; skipped on Android too).
 
 **Game log and names**: the game log is always visible above the chat (no tabs): newest line at the
 top in bold, sliding in; older lines fade out further down; scrollable with no scrollbar. Player

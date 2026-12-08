@@ -3,9 +3,9 @@
 // stores it and sends it on connecting) and runs whichever tab is showing: the newest line at
 // the top in bold, sliding in as it happens, older lines fading out further down. Both lists
 // scroll with a slim custom bar (scrollbox.js). Reactions pop next to the player's name instead.
-// On a phone in landscape the keyboard covers the chat box, so while typing the panel floats in a
-// bar just above the keyboard (the box and the last few messages), placed with the VisualViewport
-// API; a placeholder keeps its spot in the layout.
+// On a touch screen in landscape the keyboard covers the chat box, so while typing the box floats
+// in a bar just above the keyboard, placed with the VisualViewport API; a placeholder keeps the
+// panel's spot in the layout.
 import { h } from './dom.js';
 import { scrollbox } from './scrollbox.js';
 import { CHAT_MAX } from '../shared/protocol.js';
@@ -42,7 +42,15 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     input,
     // Tapping Send mustn't take the focus from the box (that would close the keyboard and drop the
     // floating bar before the tap lands).
-    h('button', { class: 'primary', onpointerdown: (e) => typing && e.preventDefault() }, 'Send'),
+    h(
+      'button',
+      {
+        class: 'primary',
+        onpointerdown: (e) => typing && e.preventDefault(),
+        onmousedown: (e) => typing && e.preventDefault(),
+      },
+      'Send',
+    ),
   );
   const badge = h('span', { class: 'badge-count', hidden: true });
   const tabs = {
@@ -75,33 +83,43 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     } else logList.scrollTop = 0;
   }
 
-  // ---- Typing on a phone in landscape: the panel floats above the keyboard ----
-  const PHONE_LANDSCAPE = '(orientation: landscape) and (max-height: 560px) and (pointer: coarse)';
+  // ---- Typing on a touch screen in landscape: the box floats just above the keyboard ----
+  // Only the box and Send: a landscape keyboard leaves room for little else. Written against what
+  // iPhones and Android phones do differently:
+  // - iPhones don't shrink the page for the keyboard (only the visual viewport), and pan the page
+  //   to show a focused box: the bar is placed from visualViewport, and the page's scroll is put
+  //   back afterwards.
+  // - Android can hide the keyboard with the box still focused: when the visible height grows back,
+  //   typing ends.
+  // - Tapping Send mustn't take the focus from the box (the keyboard would close first): its
+  //   pointerdown and mousedown (iPhones focus on the compatibility mousedown) are cancelled.
+  // - Turning the phone to portrait while typing puts the box back.
+  const TOUCH_LANDSCAPE = '(orientation: landscape) and (pointer: coarse)';
+  const landscape = matchMedia(TOUCH_LANDSCAPE);
   let typing = false;
   const spot = h('div', { class: 'chatspot', 'aria-hidden': 'true' }); // keeps its place meanwhile
   const vv = window.visualViewport;
-
   let keyboardSeen = false; // the keyboard has come up since the box was tapped
   let fullHeight = 0; // the visible height before the keyboard came up
+  let scrolledAt = [0, 0]; // the page's scroll when typing started (iPhones pan it)
+  let late = null; // a second placing once the keyboard has finished sliding up
 
   /**
-   * Put the floating panel at the bottom of what's visible: just above the keyboard. When the
+   * Put the floating box at the bottom of what's visible: just above the keyboard. When the
    * keyboard goes away with the box still focused (Android's hide-keyboard button), finish typing.
    */
   function place() {
-    if (!typing || !vv) return;
+    if (!typing) return;
     if (vv.height < fullHeight * 0.8) keyboardSeen = true;
     else if (keyboardSeen) return input.blur(); // keyboard hidden: back to the table (stopTyping)
-    // Room for the newest messages (one short line each) over the box, whatever the keyboard leaves.
-    el.style.setProperty('--room', `${Math.max(0, Math.min(150, vv.height - form.offsetHeight - 18))}px`);
-    el.style.top = `${vv.offsetTop + vv.height - el.offsetHeight - 4}px`;
-    chatDown();
+    el.style.top = `${Math.max(0, vv.offsetTop + vv.height - el.offsetHeight - 4)}px`;
   }
   function startTyping() {
-    if (typing || !vv || !matchMedia(PHONE_LANDSCAPE).matches) return;
+    if (typing || !vv || !landscape.matches || el.hidden) return;
     typing = true;
     keyboardSeen = false;
     fullHeight = Math.max(window.innerHeight, vv.height); // (the keyboard isn't up yet on focus)
+    scrolledAt = [window.scrollX, window.scrollY];
     const r = el.getBoundingClientRect();
     spot.style.gridArea = getComputedStyle(el).gridArea;
     spot.style.height = `${r.height}px`;
@@ -110,19 +128,23 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     vv.addEventListener('resize', place);
     vv.addEventListener('scroll', place);
     place();
+    late = setTimeout(place, 450);
   }
   function stopTyping() {
     if (!typing) return;
     typing = false;
+    clearTimeout(late);
     vv.removeEventListener('resize', place);
     vv.removeEventListener('scroll', place);
     el.classList.remove('typing');
     el.style.top = '';
     spot.remove();
+    window.scrollTo(...scrolledAt); // undo an iPhone's pan to the box
     chatDown();
   }
   input.addEventListener('focus', startTyping);
   input.addEventListener('blur', stopTyping);
+  landscape.addEventListener('change', () => !landscape.matches && stopTyping());
 
   /** One chat line. */
   const line = (m) =>
@@ -147,7 +169,6 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     /** Add a new chat message (counted as unread while the log tab is showing). */
     addChat(m) {
       chatList.append(line(m));
-      if (typing) place();
       if (tab !== 'chat' && m.seat !== mySeat()) {
         unread++;
         badge.textContent = unread > 9 ? '9+' : String(unread);

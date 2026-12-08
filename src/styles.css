@@ -874,55 +874,21 @@ body.playing #app {
   display: flex;
   gap: 8px;
 }
-/* Typing on a phone in landscape (drawer.js): the panel floats in a bar just above the keyboard,
-   showing the box and the newest messages (--room: what fits); the tabs step aside. */
+/* Typing on a touch screen in landscape (drawer.js): just the box and Send, floating in a bar
+   above the keyboard. */
 .chatpanel.typing {
   position: fixed;
   z-index: 40;
   left: 50%;
   translate: -50% 0;
   width: min(640px, calc(100vw - 16px));
+  padding: 6px 8px;
   background: rgba(18, 12, 44, 0.96);
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
 }
-.chatpanel.typing .tabs {
-  display: none;
-}
-.chatpanel.typing {
-  padding: 4px 8px 6px;
-}
+.chatpanel.typing .tabs,
 .chatpanel.typing .sbox {
-  flex: none;
-  max-height: var(--room, 120px);
-}
-.chatpanel.typing .chatlist {
-  max-height: var(--room, 120px);
-  margin-bottom: 4px;
-}
-/* There's little room above a phone's keyboard in landscape: one short line per message
-   ("Bob: good luck"), no bubbles. */
-.chatpanel.typing .chatlist li {
-  display: block;
-  max-width: none;
-  margin: 0;
-  padding: 1px 4px;
-  border-radius: 0;
-  background: none;
-  font-size: 12.5px;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chatpanel.typing .chatlist b {
-  margin-right: 6px;
-  font-size: 12px;
-}
-.chatpanel.typing .chatlist b::after {
-  content: ':';
-}
-.chatpanel.typing .chatlist li.mine b {
-  color: var(--hot);
+  display: none;
 }
 
 /* ---- Board ----
