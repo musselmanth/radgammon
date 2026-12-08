@@ -5,6 +5,8 @@
 // "Looking…" chip in the game's top bar instead (seekChip), out of the board's way. It also
 // survives a reload or a dropped connection for a while. When a match is found, `onMatched` (from
 // main.js) takes the player to the game.
+// Kept light on the server: a ping only every PING_MS, and a page left in the background for
+// AWAY_MS disconnects (unless it's looking for an opponent), reconnecting when it comes back.
 import { h, popover } from './dom.js';
 import { savedName } from './store.js';
 import { seekText } from '../shared/matchmaking.js';
@@ -12,7 +14,8 @@ import { seekText } from '../shared/matchmaking.js';
 const ID_KEY = 'radgammon.client'; // a random id for this browser, so several tabs count once
 const SEEK_KEY = 'radgammon.seek'; // { formats, timers, active, at }: the choices, and whether looking
 const RESUME_MS = 10 * 60 * 1000; // a search is picked up again after a reload within this long
-const PING_MS = 25_000;
+const PING_MS = 50_000; // under Cloudflare's 100 s limit for a quiet connection
+const AWAY_MS = 60_000;
 
 let ws = null;
 let status = 'home';
@@ -147,7 +150,10 @@ export function startLobby({ go, onMatched }) {
   document.body.append(bar);
   let retry = 0;
   let pinger = null;
+  let away = null; // timer: disconnect after a while in the background
+  let parked = false; // disconnected on purpose (in the background)
   const open = () => {
+    parked = false;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/api/lobby/ws`);
     ws.onopen = () => {
@@ -182,13 +188,22 @@ export function startLobby({ go, onMatched }) {
       clearInterval(pinger);
       counts = null;
       changed();
+      if (parked) return; // reopened when the page comes back
       setTimeout(open, Math.min(15_000, 1000 * 2 ** retry++) * (0.8 + Math.random() * 0.4));
     };
   };
   open();
-  // Phones drop sockets in the background: reconnect straight away when the page comes back.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && ws?.readyState === 3) {
+    clearTimeout(away);
+    if (document.visibilityState === 'hidden') {
+      // Away for a while and not looking for anyone: let the lobby go.
+      away = setTimeout(() => {
+        if (seekPrefs().active || ws?.readyState !== 1) return;
+        parked = true;
+        ws.close(1000, 'away');
+      }, AWAY_MS);
+    } else if (parked || ws?.readyState === 3) {
+      // Back (phones also drop sockets in the background): reconnect straight away.
       retry = 0;
       open();
     }

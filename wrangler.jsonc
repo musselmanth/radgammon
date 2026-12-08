@@ -11,7 +11,10 @@
   },
   "durable_objects": {
     "bindings": [
+      // the old setup, one per session: kept only to hand sessions over to the game servers
       { "name": "SESSIONS", "class_name": "Session" },
+      // game servers, many sessions each, a few per region (worker/games.js, worker/shards.js)
+      { "name": "GAMES", "class_name": "Games" },
       // one per sync code: a player's name, saved games and settings, shared across their devices
       { "name": "SYNCS", "class_name": "SyncStore" },
       // one for the whole site: online counts and matchmaking with strangers (worker/lobby.js)
@@ -23,6 +26,7 @@
     { "tag": "v1", "new_sqlite_classes": ["Session"] },
     { "tag": "v2", "new_sqlite_classes": ["SyncStore"] },
     { "tag": "v3", "new_sqlite_classes": ["Lobby"] },
+    { "tag": "v4", "new_sqlite_classes": ["Games"] },
   ],
   "observability": { "enabled": true },
 }

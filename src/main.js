@@ -241,7 +241,7 @@ function sessionsSheet() {
               ),
             ),
           )
-        : null,
+        : '', // (not null: replaceChildren would show it as the text "null")
     );
   }
   fill();

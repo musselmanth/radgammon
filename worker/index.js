@@ -2,27 +2,32 @@
  * The Worker: routes /api/* requests; everything else is the static site (see wrangler.jsonc).
  *   GET  /api/health              -> "ok"
  *   POST /api/session             { name, options } -> { code, seat, token }: create a session
- *   GET  /api/session/:code/ws    -> WebSocket to that session's Durable Object
+ *   GET  /api/session/:code/ws    -> WebSocket to that session's game server
  *   POST /api/session/:code/end   { token } -> { ok, deleted }: a player ends the session for both
  *                                 (kept read-only; deleted if nobody else ever joined)
  *   POST /api/sync/start          { data } -> { code, data }: start syncing a player's devices
  *   POST /api/sync                { code, data } -> { data }: merge in a device's, get everything
  *   GET  /api/lobby/ws            -> WebSocket to the Lobby (online counts, matchmaking; lobby.js)
  *   GET  /api/push/key            -> { key }: the VAPID public key, to subscribe to turn notifications
- * The Session Durable Object (one per code) stores the session, talks to both players over
- * hibernating WebSockets and uses alarms for the turn timer, auto-passes and expiry. In games
- * without a timer it sends a turn notification (Web Push, webpush.js) to a player whose turn it
- * has become while they're away (no visible page). The session
- * rules themselves are pure functions in worker/sessionState.js; see shared/protocol.js for the
- * messages.
+ * Sessions (games between two players) run on game servers: Durable Objects that each hold many
+ * sessions (worker/games.js), chosen by the session's code (worker/shards.js). They store the
+ * sessions, talk to the players over hibernating WebSockets, use alarms for turn timers,
+ * auto-passes and expiry, and send turn notifications (Web Push) in games without a timer. The
+ * session rules themselves are pure functions in worker/sessionState.js; see shared/protocol.js
+ * for the messages.
+ * The Session class below is the old setup (one object per code), kept only to hand its sessions
+ * over to the game servers the first time each is opened (they expire after 90 days unused, so it
+ * can go after March 2027).
  */
 import { DurableObject } from 'cloudflare:workers';
 import { CODE_RE, randomCode, CODE_CHARS } from '../shared/protocol.js';
 import { mergeSync, emptySync, parseSyncCode, SYNC_CODE_LENGTH } from '../shared/sync.js';
 import * as S from './sessionState.js';
 import { sendPush, cleanSubscription } from './webpush.js';
+import { gameServer, regionFor, codeInRegion } from './shards.js';
 
 export { Lobby } from './lobby.js';
+export { Games } from './games.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -45,10 +50,12 @@ export default {
       } catch {
         return json({ error: 'Bad request' }, 400);
       }
-      // A fresh code is almost always free; retry a few times on the rare clash.
+      // A code for a game server near the player starting it. A fresh code is almost always free;
+      // retry a few times on the rare clash.
+      const region = regionFor(request.cf);
       for (let i = 0; i < 5; i++) {
-        const code = randomCode();
-        const r = await env.SESSIONS.getByName(code).create({ code, name: body.name, options: body.options });
+        const code = codeInRegion(region, randomCode);
+        const r = await gameServer(env, code).create({ code, name: body.name, options: body.options });
         if (r.error) return json({ error: r.error }, 400);
         if (r.ok) return json({ code, seat: 0, token: r.token });
       }
@@ -83,7 +90,7 @@ export default {
       const code = end[1].toUpperCase();
       if (!CODE_RE.test(code)) return json({ error: 'Bad session code' }, 400);
       const body = await request.json().catch(() => ({}));
-      const r = await env.SESSIONS.getByName(code).end(body.token);
+      const r = await gameServer(env, code).end({ code, token: body.token });
       return json(r, r.ok || r.gone ? 200 : 403);
     }
 
@@ -96,7 +103,11 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') {
         return new Response('Expected a WebSocket', { status: 426 });
       }
-      return env.LOBBY.getByName('lobby').fetch(request);
+      // The Lobby makes games for matched pairs near the player who waited longest: tell it where
+      // this player is.
+      const lobbyUrl = new URL(request.url);
+      lobbyUrl.searchParams.set('region', regionFor(request.cf));
+      return env.LOBBY.getByName('lobby').fetch(new Request(lobbyUrl, request));
     }
 
     const m = url.pathname.match(/^\/api\/session\/([^/]+)\/ws$/);
@@ -106,15 +117,17 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') {
         return new Response('Expected a WebSocket', { status: 426 });
       }
-      return env.SESSIONS.getByName(code).fetch(request);
+      return gameServer(env, code).fetch(request);
     }
     return new Response('Not found', { status: 404 });
   },
 };
 
 /**
- * One session between two players. Each socket carries an attachment { seat } (null until the
- * player is seated) that survives hibernation, so the object knows who is connected after waking.
+ * The old setup: one session between two players per object. No new sessions are made here; an
+ * existing one moves to its game server (handOver) the first time it's opened after the change.
+ * Each socket carries an attachment { seat } (null until the player is seated) that survives
+ * hibernation, so the object knows who is connected after waking.
  */
 export class Session extends DurableObject {
   constructor(ctx, env) {
@@ -125,6 +138,31 @@ export class Session extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.session = (await ctx.storage.get('session')) ?? null;
     });
+  }
+
+  /**
+   * RPC from a game server (worker/games.js): hand this session over. Returns { session, push,
+   * waitingOn } (or null if there's none), then forgets it and closes its sockets: the players'
+   * pages reconnect, to the game server.
+   */
+  async handOver() {
+    if (!this.session) return null;
+    const data = {
+      session: this.session,
+      push: (await this.ctx.storage.get('push')) ?? null,
+      waitingOn: (await this.ctx.storage.get('waitingOn')) ?? null,
+    };
+    this.session = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(1012, 'moved'); // "service restart": the page reconnects
+      } catch {
+        // already closed
+      }
+    }
+    return data;
   }
 
   /** RPC from the Worker: set up a new session. { ok, token } or { ok: false } if the code is taken. */

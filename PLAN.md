@@ -152,9 +152,25 @@ This file records what was decided and why, and tracks the build phases. Update 
 
 **Hosting (Cloudflare only, aiming for $0/month)**
 
-- One Worker serves the static site and `/api/*`. One Durable Object per session code (SQLite
-  storage, hibernating WebSockets). The server rolls the dice (crypto randomness) and checks every
-  action with the shared rules code; clients use the same code to show legal moves instantly.
+- One Worker serves the static site and `/api/*`. Sessions run on game servers: Durable Objects
+  that each hold many sessions (SQLite storage, hibernating WebSockets). The server rolls the dice
+  (crypto randomness) and checks every action with the shared rules code; clients use the same
+  code to show legal moves instantly.
+- Game servers (decided 2026-12-08; worker/games.js, worker/shards.js): Cloudflare bills a Durable
+  Object for the time it's awake, so one object per game cost about the same per game however many
+  played; grouping games makes a busy site cost a small fraction of that. 9 regions (Cloudflare's
+  location hints) × 4 servers each = 36. A code hashes to its region and server; a new code is
+  drawn until it hashes to the region of the player creating it (request.cf), and each server is
+  created in its region, so latency is as before. Capacity: a server is single-threaded and spends
+  ~1–2 ms per message; an active game sends ~0.5 messages/s, so ~200 games at once keeps a server
+  ~20% busy with no noticeable queueing (≈800 per region, 7,000 worldwide, before anyone waits
+  more than a few ms). Watch CPU time per request in the dashboard; past ~50% busy, add a new
+  layout with more servers (new codes use it; servers fall back to the old one, as they do now for
+  the old setup). Don't change REGIONS or SLOTS in place: existing codes would move.
+- The old setup (one Session object per code) stays only to hand each session over to its game
+  server the first time it's opened (Session.handOver; the players' pages reconnect). Old sessions
+  expire after 90 days unused, so the Session class and SESSIONS binding can go after 2027-03-08
+  (with a deleted_classes migration).
 - Clients reconnect automatically and get the full state on reconnect.
 - Deploys: Cloudflare Workers Builds connected to the GitHub repo (push to main = deploy).
 - Custom domain added at the end.
@@ -341,8 +357,13 @@ otherwise (saved under Your sessions, rematches, scoreboard).
 The home page shows "N online · N in a game · N looking for a match", counted per browser (a
 random id, so several tabs count once); "in a game" means playing someone online.
 Server: one Lobby Durable Object for the site (worker/lobby.js) holds a hibernating WebSocket
-from every open page (status, search); it creates the session for a pair (Session.create with
-`matched`, then seatGuest) and sends each their seat. The rules are pure functions in
+from every open page (status, search); it creates the session for a pair on a game server in the
+region of whoever waited longest (Games.create with `matched`, then seatGuest) and sends each
+their seat. Kept cheap however many are online (decided 2026-12-08): the counts go only to pages
+showing them (home and the waiting page), at most every 15 s and only when changed, sent from an
+alarm so the object hibernates in between (sending every change to everyone grew with the square
+of the number online); pages ping every 50 s; a tab in the background for a minute disconnects
+unless it's looking for a match (reconnects on coming back, so it isn't counted while away). The rules are pure functions in
 shared/matchmaking.js.
 
 **Turn notifications** (the installed app only: iPhone from iOS 16.4 and Android; never offered
@@ -353,7 +374,7 @@ take or drop?"); tapping it opens the game. One per game at a time (it replaces 
 once per device, the first time you're in an untimed game in the app; an on/off switch in
 Settings (in the app). Web Push done in the Worker with WebCrypto (worker/webpush.js: VAPID and
 aes128gcm, checked against RFC 8291's example); the site's VAPID key pair is made once and kept by
-the Lobby Durable Object, so there's nothing to configure. Each Session keeps its players'
+the Lobby Durable Object, so there's nothing to configure. Each session keeps its players'
 subscriptions (sent on connecting) and whether their page is showing ('visible' messages).
 
 ## Build phases

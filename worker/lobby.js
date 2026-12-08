@@ -2,7 +2,12 @@
  * The Lobby Durable Object (one for the whole site): every open Radgammon page keeps a hibernating
  * WebSocket here (src/lobby.js). It counts who's online, in a game and looking for one, and pairs
  * players looking for a game with strangers (rules in shared/matchmaking.js): when two agree, it
- * creates a session for them (Session.create + seatGuest) and sends each their seat.
+ * creates a session for them on a game server near the one who waited longest (Games.create +
+ * seatGuest; worker/shards.js) and sends each their seat.
+ * Kept cheap however many are online: the counts go only to pages showing them (home and waiting),
+ * at most every COUNTS_EVERY and only when they've changed, from an alarm, so the object can
+ * hibernate in between (sending every change to everyone would grow with the square of the
+ * number online). Pages ping rarely, and tabs left in the background disconnect (src/lobby.js).
  *
  * Messages from a page:  { type: 'hello', id, status }   id: a random id per browser; status:
  *                                                        'home' | 'playing' | 'computer' | 'waiting'
@@ -13,16 +18,19 @@
  *                        { type: 'seeking', since } | { type: 'cancelled' }
  *                        { type: 'matched', code, token, seat, opponent, options }
  *                        { type: 'error', message }
- * Each socket's attachment (kept through hibernation): { id, status, seek, name, since }.
+ * Each socket's attachment (kept through hibernation): { id, status, region, seek, name, since };
+ * region (worker/shards.js) comes from the Worker, in the URL.
  * It also keeps the site's VAPID key pair for Web Push (vapidKeys; webpush.js).
  */
 import { DurableObject } from 'cloudflare:workers';
 import { cleanSeek, findPartner, agreedOptions, presenceCounts } from '../shared/matchmaking.js';
 import { cleanName, randomCode } from '../shared/protocol.js';
 import { makeVapidKeys } from './webpush.js';
+import { REGIONS, codeInRegion, gameServer } from './shards.js';
 
 const STATUSES = ['home', 'playing', 'computer', 'waiting'];
-const COUNTS_DELAY = 400; // ms: changes arriving together send one update
+const SHOWS_COUNTS = new Set(['home', 'waiting']); // the screens that show them
+const COUNTS_EVERY = 15_000; // ms: the counts are sent at most this often
 
 const send = (ws, msg) => {
   try {
@@ -35,7 +43,8 @@ const send = (ws, msg) => {
 export class Lobby extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.countsTimer = null;
+    this.lastCounts = null; // { online, inGame, looking, at } as last worked out
+    this.sentCounts = null; // JSON of the counts last sent to everyone
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
@@ -50,10 +59,16 @@ export class Lobby extends DurableObject {
   }
 
   /** A page connecting. */
-  async fetch() {
+  async fetch(request) {
+    const region = new URL(request.url).searchParams.get('region');
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ id: null, status: 'home', seek: null });
+    pair[1].serializeAttachment({
+      id: null,
+      status: 'home',
+      region: REGIONS.includes(region) ? region : 'enam',
+      seek: null,
+    });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -69,17 +84,19 @@ export class Lobby extends DurableObject {
       a.id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : null;
       if (STATUSES.includes(msg.status)) a.status = msg.status;
       ws.serializeAttachment(a);
-      send(ws, { type: 'counts', ...this.counts() });
+      if (SHOWS_COUNTS.has(a.status)) send(ws, { type: 'counts', ...this.counts() });
       return this.countsSoon();
     }
     if (msg.type === 'status' && STATUSES.includes(msg.status)) {
       a.status = msg.status;
       ws.serializeAttachment(a);
+      if (SHOWS_COUNTS.has(a.status)) send(ws, { type: 'counts', ...this.counts() });
       return this.countsSoon();
     }
     if (msg.type === 'cancel') {
       a.seek = null;
       ws.serializeAttachment(a);
+      this.lastCounts = null; // (rare: count afresh, so the waiting page shows it)
       send(ws, { type: 'cancelled' });
       return this.countsSoon();
     }
@@ -92,6 +109,7 @@ export class Lobby extends DurableObject {
       a.name = name;
       a.since ??= Date.now(); // changing the choices keeps your place in the queue
       ws.serializeAttachment(a);
+      this.lastCounts = null;
       send(ws, { type: 'seeking', since: a.since });
       await this.pair(ws);
       return this.countsSoon();
@@ -104,7 +122,7 @@ export class Lobby extends DurableObject {
     } catch {
       // already closed
     }
-    this.countsSoon();
+    await this.countsSoon();
   }
 
   async webSocketError(ws) {
@@ -119,18 +137,43 @@ export class Lobby extends DurableObject {
       .map((ws) => ({ ws, ...(ws.deserializeAttachment() ?? {}) }));
   }
 
-  counts() {
-    return presenceCounts(this.sockets().map((s) => ({ id: s.id, status: s.status, seeking: !!s.seek })));
+  /**
+   * The counts ({ online, inGame, looking }). Going through every socket takes a while with many
+   * online, so a page arriving gets them as worked out in the last few seconds.
+   */
+  counts(fresh = false) {
+    const now = Date.now();
+    if (fresh || !this.lastCounts || now - this.lastCounts.at > 5000) {
+      const c = presenceCounts(
+        this.sockets().map((s) => ({ id: s.id, status: s.status, seeking: !!s.seek })),
+      );
+      this.lastCounts = { ...c, at: now };
+    }
+    const { at, ...c } = this.lastCounts;
+    return c;
   }
 
-  /** Send everyone the counts shortly (changes arriving together send one update). */
-  countsSoon() {
-    if (this.countsTimer) return;
-    this.countsTimer = setTimeout(() => {
-      this.countsTimer = null;
-      const msg = { type: 'counts', ...this.counts() };
-      for (const s of this.sockets()) send(s.ws, msg);
-    }, COUNTS_DELAY);
+  /** Something changed the counts: send them out within COUNTS_EVERY, unless that's already due. */
+  async countsSoon() {
+    if ((await this.ctx.storage.getAlarm()) == null)
+      await this.ctx.storage.setAlarm(Date.now() + COUNTS_EVERY);
+  }
+
+  /** Send the counts to the pages showing them, if they've changed since last time. */
+  async alarm() {
+    const counts = this.counts(true);
+    const json = JSON.stringify(counts);
+    if (json === this.sentCounts) return;
+    this.sentCounts = json;
+    const msg = JSON.stringify({ type: 'counts', ...counts });
+    for (const s of this.sockets()) {
+      if (!SHOWS_COUNTS.has(s.status)) continue;
+      try {
+        s.ws.send(msg);
+      } catch {
+        // closed meanwhile
+      }
+    }
   }
 
   /** Pair the socket `ws` (just started looking) with whoever fits and has waited longest. */
@@ -144,17 +187,19 @@ export class Lobby extends DurableObject {
     if (!partner) return;
     const options = agreedOptions(partner.seek, me.seek);
     // Out of the queue before the awaits below, so nobody else pairs with either meanwhile.
-    const clear = (s) => s.ws.serializeAttachment({ id: s.id, status: s.status, seek: null });
+    const keep = ({ ws, ...a }) => a; // a socket's attachment, from sockets()
+    const clear = (s) => s.ws.serializeAttachment({ ...keep(s), seek: null });
     clear(me);
     clear(partner);
     try {
-      // The one who waited longest is seat 0 (the host, who chooses rematch formats).
+      // The one who waited longest is seat 0 (the host, who chooses rematch formats); the game
+      // goes on a server in their region.
       const [host, guest] = [partner, me];
       let code = null;
       let hostToken = null;
       for (let i = 0; i < 5 && !code; i++) {
-        const c = randomCode();
-        const r = await this.env.SESSIONS.getByName(c).create({
+        const c = codeInRegion(host.region ?? 'enam', randomCode);
+        const r = await gameServer(this.env, c).create({
           code: c,
           name: host.name,
           options,
@@ -163,7 +208,7 @@ export class Lobby extends DurableObject {
         if (r.ok) [code, hostToken] = [c, r.token];
       }
       if (!code) throw new Error('No free code');
-      const g = await this.env.SESSIONS.getByName(code).seatGuest({ name: guest.name });
+      const g = await gameServer(this.env, code).seatGuest({ code, name: guest.name });
       if (!g.ok) throw new Error(g.error);
       send(host.ws, { type: 'matched', code, token: hostToken, seat: 0, opponent: guest.name, options });
       send(guest.ws, { type: 'matched', code, token: g.token, seat: 1, opponent: host.name, options });
@@ -171,7 +216,7 @@ export class Lobby extends DurableObject {
       console.error(e);
       // Back in the queue as they were; tell them something went wrong.
       for (const s of [me, partner]) {
-        s.ws.serializeAttachment({ id: s.id, status: s.status, seek: s.seek, name: s.name, since: s.since });
+        s.ws.serializeAttachment(keep(s));
         send(s.ws, { type: 'error', message: "Couldn't start the game. Still looking…" });
       }
     }
