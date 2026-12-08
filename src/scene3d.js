@@ -424,7 +424,7 @@ function sceneFor(board) {
         t.track = throwDice([t.value], arenaFor(other), t.from.dir, obstacles).tracks[0];
       }
       // Then each die slides quickly to its own slot (beside the buttons in the middle of this
-      // half), so the numbers are easy to read and never under a destination badge or a button. A
+      // half), so the numbers are easy to read and never under a button. A
       // die thrown on the other half first (the opening roll) is slid across the same way; one
       // already resting there is too. Not when there's no move to make (`free`): they stay where
       // they land, the slid-in die beside the first.
@@ -802,7 +802,6 @@ export function createDie3d(slot) {
   let onScreen = null; // where it was last drawn, in page coordinates: { x, y, s }
   let track = null; // the throw being played back (or finished), in die-lengths around the half
   let start = 0;
-  let landed = true; // whether its throw has finished (to say so once when it does)
   let placed = false; // drawn somewhere already (so a moved slot is glided to, not jumped to)
   const rest = new THREE.Quaternion(); // the resting orientation when sitting on the slot
   const p = new THREE.Vector3();
@@ -899,7 +898,6 @@ export function createDie3d(slot) {
   function play(t, now) {
     track = t;
     start = now;
-    landed = false;
   }
 
   /**
@@ -938,9 +936,6 @@ export function createDie3d(slot) {
       group.position.set(x + p.x * s, y + p.y * s, p.z * s);
       group.quaternion.copy(q).multiply(track.fix); // physics orientation, turned so the value is up
       placed = true;
-      // Come to rest: tell the board, so it can move destination badges clear of the die.
-      if (done && !landed) slot.closest('.board')?.dispatchEvent(new Event('diceland'));
-      landed = done;
       if (done && track.toSlot) {
         // Arrived on its slot: from now on it sits there (following it if the layout changes).
         rest.copy(group.quaternion);
@@ -956,13 +951,6 @@ export function createDie3d(slot) {
     return !done || gliding;
   }
 
-  /** The die's square on the page as drawn (page coordinates), or null when it isn't shown. */
-  function rect() {
-    if (!onScreen) return null;
-    const { x, y, s } = onScreen;
-    return { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 };
-  }
-
   /** Whether the page point (x, y) is on the die as drawn. */
   function hit(x, y) {
     return !!onScreen && Math.hypot(x - onScreen.x, y - onScreen.y) <= onScreen.s * 0.75;
@@ -974,7 +962,6 @@ export function createDie3d(slot) {
     remainder, // (and the rest of its throw, if it has not landed yet)
     hide,
     hit,
-    rect,
     set(
       v,
       {

@@ -311,32 +311,7 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
       undo.setAttribute('aria-label', 'Undo');
       buttons.left.append(undo, button('Confirm', 'confirm primary', onConfirm, v.canConfirm));
     }
-    requestAnimationFrame(tuckBadges);
   }
-
-  /**
-   * The dice rest in the middle of a half, right where the points' tips carry their destination
-   * badges: move any badge that would cover a die just clear of it (up for the top points, down
-   * for the bottom ones), so the die's number always shows.
-   */
-  function tuckBadges() {
-    const dice = Object.values(trays)
-      .flatMap((t) => t.dice.map((d) => d.rect()))
-      .filter(Boolean);
-    for (const b of el.querySelectorAll('.point .badge')) {
-      b.style.translate = '';
-      const r = b.getBoundingClientRect();
-      const up = !!b.closest('.top');
-      let shift = 0;
-      for (const d of dice) {
-        if (r.right <= d.left || r.left >= d.right || r.bottom <= d.top || r.top >= d.bottom) continue;
-        shift = up ? Math.min(shift, d.top - 3 - r.bottom) : Math.max(shift, d.bottom + 3 - r.top);
-      }
-      if (shift) b.style.translate = `0 ${shift}px`;
-    }
-  }
-  window.addEventListener('resize', () => requestAnimationFrame(tuckBadges));
-  el.addEventListener('diceland', tuckBadges); // thrown dice come to rest where they land
 
   /**
    * The doubling cube on the bar: in the middle when nobody owns it (showing 64), at the owner's

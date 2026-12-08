@@ -94,13 +94,6 @@ export function createDie() {
       const r = el.getBoundingClientRect();
       return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     },
-    /** The die's square on the page as drawn (the 3D one where it landed), or null when hidden. */
-    rect() {
-      if (el.hidden || el.closest('[hidden]')) return null;
-      if (die3d) return die3d.rect();
-      const r = el.getBoundingClientRect();
-      return r.width ? r : null;
-    },
     /** The 3D die once 3D is on (for another die to slide in from). */
     get die3d() {
       return die3d;

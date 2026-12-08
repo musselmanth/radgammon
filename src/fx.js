@@ -224,13 +224,18 @@ export function word(text, x, y, { color: c = color('--yellow'), size = 34, life
   const el = document.createElement('div');
   el.className = 'fx-word';
   el.textContent = text;
-  el.style.left = `${Math.max(60, Math.min(innerWidth - 60, x))}px`;
-  el.style.top = `${Math.max(30, Math.min(innerHeight - 30, y))}px`;
   el.style.setProperty('--glow', c);
   el.style.fontSize = `${size}px`;
   el.style.animationDuration = `${life}s`;
   el.addEventListener('animationend', () => el.remove());
   document.body.append(el);
+  // Centred on (x, y), but kept whole on the screen (it grows to 1.25x as it pops in): smaller
+  // if it wouldn't fit across, and at least half its width from each side.
+  const room = innerWidth - 16;
+  if (el.offsetWidth * 1.25 > room) el.style.fontSize = `${(size * room) / (el.offsetWidth * 1.25)}px`;
+  const half = (el.offsetWidth * 1.25) / 2 + 8;
+  el.style.left = `${Math.max(half, Math.min(innerWidth - half, x))}px`;
+  el.style.top = `${Math.max(30, Math.min(innerHeight - 30, y))}px`;
 }
 
 /**

@@ -244,7 +244,7 @@ body.playing #app {
      panel at least 130px), then chat and game log in the rest. */
   grid-template-areas: 'top' 'players' 'status' 'board' 'chat';
   grid-template-rows:
-    auto auto auto minmax(0, min(calc((min(100vw, 900px) - 16px) / 1.219), calc(100dvh - 330px)))
+    auto auto auto minmax(0, min(calc((min(100vw, 900px) - 16px) / 1.149), calc(100dvh - 330px)))
     minmax(130px, 1fr);
   gap: 6px;
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
@@ -907,9 +907,13 @@ body.playing #app {
   grid-template-rows: 1fr 1fr;
   column-gap: 1px;
   row-gap: 8%;
-  width: min(100cqw, 100cqh * 1.219);
-  aspect-ratio: 13.9 / 11.4;
-  padding: 2%;
+  /* The board's width (from its container: not usable inside the board, where cqw means the
+     board itself). The top and bottom edges are thicker than the sides: the destination badges sit
+     in them, out of the way of the play. */
+  --bw: min(100cqw, 100cqh * 1.149);
+  width: var(--bw);
+  aspect-ratio: 13.9 / 12.1;
+  padding: calc(var(--bw) * 0.045) calc(var(--bw) * 0.02);
   container-type: inline-size;
   border-radius: 18px;
   background:
@@ -1112,11 +1116,15 @@ body.playing #app {
   background: var(--hot);
   box-shadow: 0 0 10px color-mix(in srgb, var(--hot) 80%, transparent);
 }
-.top .badge {
-  bottom: 2px;
+/* In the board's edge beyond the point's base: the edge is 4.5% of the board's width, ~4.7cqw of
+   the inside (cqw here is the board's inside width), so the badge's middle sits ~2.35cqw out. */
+.point.top .badge {
+  top: -2.35cqw;
+  transform: translate(-50%, -50%);
 }
-.bottom .badge {
-  top: 2px;
+.point.bottom .badge {
+  bottom: -2.35cqw;
+  transform: translate(-50%, 50%);
 }
 .tray {
   display: flex;

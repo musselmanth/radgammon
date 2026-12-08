@@ -55,7 +55,9 @@ export function createMoments({ me, game, board, chips }) {
       fx.sparks(x, y, { colors: [c, '#ffffff', fx.color('--yellow')], count: 46, speed: 340, size: 18 });
       fx.ring(x, y, { color: c, r1: 110, width: 8 });
       fx.ring(x, y, { color: '#ffffff', r1: 60, width: 4, life: 0.35 });
-      fx.word(hits >= 3 ? 'TRIPLE HIT!' : hits === 2 ? 'DOUBLE HIT!' : 'HIT!', x, y - 40, {
+      // The word in the middle of the board (at the hit, it would run off a phone's screen).
+      const [mx, my] = fx.centre(board);
+      fx.word(hits >= 3 ? 'TRIPLE HIT!' : hits === 2 ? 'DOUBLE HIT!' : 'HIT!', mx, my, {
         color: c,
         size: hits >= 2 ? 46 : 40,
       });
