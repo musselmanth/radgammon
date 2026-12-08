@@ -305,13 +305,32 @@ export function shouldTake(engine, g, p, level, { need = null, rng = Math.random
 }
 
 /**
+ * The most `winner` can still win from `pos`, in game values: 1 once the other side has borne a
+ * checker off (no gammon); 2 when they can't be backgammoned any more (the race is on and none
+ * of theirs is on the bar or in the winner's home board); else 3.
+ */
+export function mostToWin(pos, winner) {
+  const mine = pos[winner];
+  const theirs = pos[1 - winner];
+  if (theirs[0] > 0) return 1;
+  const back = (side) => {
+    for (let i = 25; i >= 1; i--) if (side[i] > 0) return i;
+    return 0;
+  };
+  const contact = back(mine) + back(theirs) > 25; // someone still has to get past the other
+  if (contact || theirs[25] > 0 || theirs.slice(19, 25).some((n) => n > 0)) return 3;
+  return 2;
+}
+
+/**
  * Whether the computer (p) accepts the opponent's offer to resign at `level` (1 single, 2 gammon,
- * 3 backgammon): yes when that's at least what it expects to win from here. In a match, also when
- * it wins the match.
+ * 3 backgammon): always when that's the most it could still win (mostToWin); otherwise when it's
+ * at least what it expects to win from here. In a match, also when it wins the match.
  */
 export function acceptResign(engine, g, p, level, { need = null, rng = Math.random } = {}) {
   const L = LEVELS[level] ?? LEVELS.medium;
   const offered = g.resign.level;
+  if (offered >= mostToWin(g.pos, p)) return true;
   if (need && offered * g.cube.value >= need[0]) return true;
   const onTurn = g.turn ?? p;
   const q = engine.onRoll(g.pos, onTurn, L.ahead);

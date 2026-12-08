@@ -9,6 +9,7 @@ import {
   shouldDouble,
   shouldTake,
   acceptResign,
+  mostToWin,
   equity,
 } from './engine.js';
 import { botStep, pointsNeeded, stillValid } from './driver.js';
@@ -81,6 +82,31 @@ describe('computer opponent', () => {
     expect(equity(engine.onRoll(pos, 0, false))).toBeGreaterThan(1.5);
     expect(acceptResign(engine, offer(pos, 1), 0, 'hard')).toBe(false);
     expect(acceptResign(engine, offer(pos, 2), 0, 'hard')).toBe(true);
+  });
+
+  it('always accepts a resignation that gives it all it could still win', () => {
+    const offer = (pos, level) => gameAt(pos, 1, { phase: 'start', resign: { from: 1, level } });
+    // Player 1 has borne a checker off: no gammon, so a single is everything, even when player 0
+    // is far ahead (and on Easy, whatever the noise says).
+    const pos = [empty(), empty()];
+    pos[0][1] = 2;
+    pos[0][0] = 13;
+    pos[1][6] = 14;
+    pos[1][0] = 1;
+    expect(mostToWin(pos, 0)).toBe(1);
+    for (let i = 0; i < 20; i++) expect(acceptResign(engine, offer(pos, 1), 0, 'easy')).toBe(true);
+    // None off, but past each other and out of player 0's home board: a gammon at most.
+    const race = [empty(), empty()];
+    race[0][3] = 15;
+    race[1][10] = 15;
+    expect(mostToWin(race, 0)).toBe(2);
+    expect(acceptResign(engine, offer(race, 2), 0, 'easy')).toBe(true);
+    // Still in contact (or in the home board, or on the bar): a backgammon is possible.
+    expect(mostToWin(startPosition(), 0)).toBe(3);
+    const home = [empty(), empty()];
+    home[0][3] = 15;
+    home[1][20] = 15; // player 0's point 5
+    expect(mostToWin(home, 0)).toBe(3);
   });
 
   it('plays whole matches against itself through the session rules', async () => {

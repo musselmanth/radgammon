@@ -314,7 +314,9 @@ choices and equities exactly (tested against recorded wildbg results). Hard: one
 look-ahead on the 6 best-looking plays (wildbg's full strength, ~0.2 s a turn on a PC). Medium /
 Easy: no look-ahead plus a little / a lot of random noise. wildbg plays money-style (no match
 awareness); our cube rules of thumb add the basics of match play (no pointless doubles when the
-stake already wins, take when dropping loses the match, the trailer's free double).
+stake already wins, take when dropping loses the match, the trailer's free double). It always
+accepts a resignation that gives it everything it could still win (a single once you've borne a
+checker off; a gammon once a backgammon is impossible), whatever its level.
 
 **Playing someone online** (matchmaking with strangers): Find an opponent on the home page
 opens a sheet of chips: tick every format (points tally, match lengths) and every turn timer you'd
