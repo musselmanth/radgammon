@@ -1425,6 +1425,10 @@ body.gl3d .dcube.can {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
   animation: card-in 0.25s ease-out;
 }
+/* The same card drawn again (e.g. the other player is now ready): no pop-in, or it would flash. */
+.ocard.again {
+  animation: none;
+}
 @keyframes card-in {
   from {
     transform: scale(0.9);
@@ -1475,7 +1479,10 @@ body.gl3d .dcube.can {
 .result .plus {
   font-family: var(--num);
   font-weight: 900;
-  font-size: max(48px, 11cqw);
+  /* Big, but never wider than the card: the card's inside is at most min(78cqw, 420px) - 8cqw, and
+     this font is up to ~0.78em a character (--chars: the text's length, set by session.js). */
+  font-size: min(max(48px, 11cqw), calc((min(78cqw, 420px) - 8cqw) / (var(--chars, 3) * 0.78)));
+  white-space: nowrap;
   line-height: 1.1;
   background: linear-gradient(90deg, var(--hot), var(--mid), var(--cool));
   -webkit-background-clip: text;

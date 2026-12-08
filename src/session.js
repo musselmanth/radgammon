@@ -830,6 +830,9 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     );
   }
 
+  /** The big "+2" / "+$50" on the end-of-game card, sized to fit by its length (styles.css). */
+  const plus = (text) => h('div', { class: 'plus', style: `--chars:${text.length}` }, text);
+
   /** The end-of-game card: who won and how much, the match result, and the rematch button. */
   function resultCard(g) {
     const me = state.you;
@@ -843,7 +846,9 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
           ? `Resigned (${r.resignedAs})`
           : r.kind === 'forfeit'
             ? `Out of time (${r.forfeitAs})`
-            : KINDS[r.kind];
+            : r.kind === 'single'
+              ? 'Single' // (not "Single game": that's also a format)
+              : KINDS[r.kind];
     const mw = state.lastMatchWinner;
     const lastMatch = series.matches?.at(-1);
     const money = series.mode === 'money';
@@ -861,7 +866,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       'div',
       { class: `ocard result ${won ? 'win' : 'lose'}${mw !== null ? ' match' : ''}` },
       h('h2', {}, won ? 'You win!' : `${name(r.winner)} wins`),
-      h('div', { class: 'plus' }, money ? `+${dollars(won$)}` : `+${r.points}`),
+      plus(money ? `+${dollars(won$)}` : `+${r.points}`),
       h(
         'p',
         { class: 'note' },

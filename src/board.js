@@ -20,6 +20,9 @@ function cellOf(i) {
   return [14 - i, 2]; // 6..1 -> columns 8..13
 }
 
+/** What kind of card an overlay card is (its classes, apart from 'again'). */
+const cardKind = (el) => [...el.classList].filter((c) => c !== 'again').join(' ');
+
 /** An element with a class, children appended. */
 function div(cls, ...children) {
   const el = document.createElement('div');
@@ -184,6 +187,10 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
 
     drawDice(g, me, v);
     drawCube(g, me, v);
+    // The same kind of card as the one showing (only its text changed): no pop-in animation, or it
+    // would flash closed and open again.
+    const shown = overlay.firstElementChild;
+    if (v.overlay && shown && cardKind(shown) === cardKind(v.overlay)) v.overlay.classList.add('again');
     overlay.replaceChildren(...(v.overlay ? [v.overlay] : []));
     el.classList.toggle('has-overlay', !!v.overlay);
     redraw(el);
