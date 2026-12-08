@@ -249,7 +249,10 @@ function sceneFor(board) {
     if (!bars.length || trays.length < 2) return;
     const col = bars[0].width;
     const height = col * 0.3;
-    const pad = parseFloat(getComputedStyle(board).paddingLeft) || col * 0.3;
+    // The rim: the board's padding, thicker at the top and bottom (the destination badges sit there).
+    const css = getComputedStyle(board);
+    const pad = parseFloat(css.paddingLeft) || col * 0.3;
+    const padY = parseFloat(css.paddingTop) || pad;
     // The wall between the points and the trays: the trays' left margin (styles.css), so each
     // tray's opening is exactly its box on the page (where the bear-off highlight is drawn).
     const trayEl = board.querySelector('.tray');
@@ -257,8 +260,8 @@ function sceneFor(board) {
     const bevel = Math.min(pad, wall) * 0.45; // the rounding on every edge
     const barL = bars[0].left;
     const barR = bars[0].right;
-    const top = box.top + pad;
-    const bottom = box.bottom - pad;
+    const top = box.top + padY;
+    const bottom = box.bottom - padY;
     const trayL = trays[0].left - wall; // where the tray column starts
 
     // In world units (y up). The bevel grows the outline outwards (and the holes inwards) by
