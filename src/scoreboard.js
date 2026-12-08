@@ -127,7 +127,13 @@ function diceStats(st, order, name) {
             h(
               'div',
               { class: 'face-bar', title: `${i + 1}: ${n}` },
-              h('span', { class: 'bar', style: `height:${(100 * n) / most}%` }),
+              // (the bar in its own track, so its height is a share of the space above the label;
+              // not class "bar": that's the board's bar, whose styles would hide it)
+              h(
+                'span',
+                { class: 'track' },
+                h('span', { class: 'fill', style: `height:${(100 * n) / most}%` }),
+              ),
               h('span', { class: 'lbl' }, String(i + 1)),
             ),
           ),
