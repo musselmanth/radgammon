@@ -109,18 +109,38 @@ export function cleanChat(text) {
   return s || null;
 }
 
+// Play money (never real: nothing is paid, and every session starts afresh): what a point is worth,
+// and what each player starts with, in points (so $10 a point and 50 points is $500 each).
+export const STAKES = [1, 5, 10, 25, 100];
+export const BANKROLL_POINTS = [20, 50, 100];
+export const MONEY_DEFAULT = { stake: 10, bankroll: 500 };
+
 /**
- * Checked game options from the create form: { mode: 'tally' | 'match', matchLength, crawford, timer }.
- * Throws on anything invalid.
+ * Checked game options from the create form. Throws on anything invalid.
+ *   { mode: 'tally' | 'match', matchLength, crawford, cube, timer }
+ *   { mode: 'money', stake, bankroll, jacoby, beaver, cube: true, timer }
+ * cube false: no doubling cube at all. A single game (a match to 1) never has one: one game decides
+ * the match, so doubling would change nothing. Play money always has one; Jacoby (gammons count
+ * only once the cube has been turned) and beavers (redoubling straight back when doubled) are
+ * money-play rules.
  */
 export function cleanOptions(o = {}) {
   const mode = o.mode ?? 'tally';
-  if (mode !== 'tally' && mode !== 'match') throw new Error('Bad scoring mode');
-  const matchLength = mode === 'match' ? Number(o.matchLength ?? DEFAULT_MATCH) : null;
-  if (mode === 'match' && !MATCH_LENGTHS.includes(matchLength)) throw new Error('Bad match length');
+  if (!['tally', 'match', 'money'].includes(mode)) throw new Error('Bad scoring mode');
   const timer = Number(o.timer ?? 0);
   if (!TIMER_OPTIONS.includes(timer)) throw new Error('Bad timer');
-  return { mode, matchLength, crawford: mode === 'match' && o.crawford !== false, timer };
+  if (mode === 'money') {
+    const stake = Number(o.stake ?? MONEY_DEFAULT.stake);
+    const bankroll = Number(o.bankroll ?? MONEY_DEFAULT.bankroll);
+    if (!STAKES.includes(stake)) throw new Error('Bad stake');
+    if (!BANKROLL_POINTS.includes(bankroll / stake)) throw new Error('Bad starting money');
+    const rules = { jacoby: o.jacoby !== false, beaver: o.beaver !== false };
+    return { mode, matchLength: null, crawford: false, cube: true, stake, bankroll, ...rules, timer };
+  }
+  const matchLength = mode === 'match' ? Number(o.matchLength ?? DEFAULT_MATCH) : null;
+  if (mode === 'match' && !MATCH_LENGTHS.includes(matchLength)) throw new Error('Bad match length');
+  const cube = o.cube !== false && matchLength !== 1;
+  return { mode, matchLength, crawford: mode === 'match' && cube && o.crawford !== false, cube, timer };
 }
 
 /** A game as sent over the wire: everything except the `plays` list. */

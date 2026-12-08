@@ -337,10 +337,16 @@ export function createBoard({ onMoves, onRoll, onDouble, onUndo, onConfirm }) {
     cube.textContent = String(value === 1 ? 64 : value);
     cube.dataset.value = cube.textContent;
     cube.className = `dcube ${owner === null ? 'center' : owner === me ? 'mine' : 'theirs'}`;
-    if (g.crawford) cube.classList.add('off');
+    if (g.crawford || g.noCube) cube.classList.add('off');
     if (g.phase === 'doubled') cube.classList.add('offered');
     if (v.canDouble) cube.classList.add('can');
-    cube.title = g.crawford ? 'Crawford game: no doubling' : v.canDouble ? 'Double' : 'Doubling cube';
+    cube.title = g.noCube
+      ? 'No doubling cube in this game'
+      : g.crawford
+        ? 'Crawford game: no doubling'
+        : v.canDouble
+          ? 'Double'
+          : 'Doubling cube';
   }
   cube.addEventListener('click', () => view?.canDouble && onDouble());
 

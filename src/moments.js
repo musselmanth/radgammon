@@ -216,7 +216,8 @@ export function createMoments({ me, game, board, chips }) {
           sound.shutOut();
         }
         return;
-      case 'take': {
+      case 'take':
+      case 'beaver': {
         const cube = board.querySelector('.dcube');
         if (cube) {
           const [x, y] = fx.centre(cube);

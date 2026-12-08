@@ -41,7 +41,7 @@ export const botName = (level) => `Computer (${LEVELS[level]?.label ?? 'Medium'}
 
 /**
  * Start a new game against the computer at `level` ('easy' | 'medium' | 'hard') with game options
- * (mode, matchLength, crawford), replacing any saved one.
+ * (protocol.js cleanOptions; there's no turn timer), replacing any saved one.
  */
 export function startLocal(name, level, options) {
   const now = Date.now();
@@ -71,6 +71,7 @@ function createBrain(level) {
     play: ask('play'),
     double: ask('double'),
     take: ask('take'),
+    beaver: ask('beaver'),
     acceptResign: ask('acceptResign'),
     close: () => worker.terminate(),
   };

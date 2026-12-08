@@ -242,13 +242,18 @@ function gauss(rng) {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
 }
 
+/** Whether gammons count for nothing right now: Jacoby (money play) with the cube not yet turned. */
+const jacobyOn = (g) => !!g.jacoby && g.cube.value === 1;
+
 /**
- * What winning or losing is worth in a match, for player p: { winOnly } is true when any win
- * decides it either way (both players need no more than the cube's worth), so gammons don't count.
- * `need` = [points p still needs, points the opponent needs], or null in a points tally.
+ * How to score result chances for game g: by the chance of winning alone when gammons don't count
+ * (any win decides the match either way: both players need no more than the cube's worth; or
+ * Jacoby with the cube in the middle), else by equity. `need` = [points p still needs, points the
+ * opponent needs], or null in a points tally or play money.
  */
-function scorer(need, cube) {
-  const winOnly = need && need[0] <= cube && need[1] <= cube;
+function scorer(need, g) {
+  const cube = g.cube.value;
+  const winOnly = (need && need[0] <= cube && need[1] <= cube) || jacobyOn(g);
   return winOnly ? winChance : equity;
 }
 
@@ -259,7 +264,7 @@ function scorer(need, cube) {
  */
 export function choosePlay(engine, g, p, level, { need = null, rng = Math.random } = {}) {
   const L = LEVELS[level] ?? LEVELS.medium;
-  const score = scorer(need, g.cube.value);
+  const score = scorer(need, g);
   const played = g.played ?? [];
   // The rest of the turn: each full play that starts with the moves already made, minus those.
   const sequences = g.plays ? playsAfter(g.plays, played).map((seq) => seq.slice(played.length)) : undefined;
@@ -277,9 +282,10 @@ export function choosePlay(engine, g, p, level, { need = null, rng = Math.random
 
 /**
  * Whether the computer (p, about to roll) doubles. Money rules of thumb: double from about 70%
- * (equity 0.5) unless it's too good (equity 1+: better to play on for a gammon). In a match: never
- * when the current stake already wins it; always when the opponent wins the match with any win
- * anyway (nothing to lose).
+ * (equity 0.5) unless it's too good (equity 1+: better to play on for a gammon), except with
+ * Jacoby and the cube in the middle, where playing on only wins a single. In a match: never when
+ * the current stake already wins it; always when the opponent wins the match with any win anyway
+ * (nothing to lose).
  */
 export function shouldDouble(engine, g, p, level, { need = null, rng = Math.random } = {}) {
   const L = LEVELS[level] ?? LEVELS.medium;
@@ -287,7 +293,7 @@ export function shouldDouble(engine, g, p, level, { need = null, rng = Math.rand
   if (need && need[0] <= v) return false;
   if (need && need[1] <= v) return true;
   const e = equity(engine.onRoll(g.pos, p, L.ahead)) + L.cubeNoise * gauss(rng);
-  return e >= 0.5 && e < 1;
+  return e >= 0.5 && (e < 1 || jacobyOn(g));
 }
 
 /**
@@ -302,6 +308,16 @@ export function shouldTake(engine, g, p, level, { need = null, rng = Math.random
   const doubler = 1 - p;
   const e = equity(engine.onRoll(g.pos, doubler, L.ahead)) + L.cubeNoise * gauss(rng);
   return e < 0.6;
+}
+
+/**
+ * Whether the computer (p), just doubled, beavers (where the game allows it): when it's the
+ * favourite, i.e. the doubler's equity is below zero, by a margin, so it doesn't beaver close ones.
+ */
+export function shouldBeaver(engine, g, p, level, { rng = Math.random } = {}) {
+  const L = LEVELS[level] ?? LEVELS.medium;
+  const e = equity(engine.onRoll(g.pos, 1 - p, L.ahead)) + L.cubeNoise * gauss(rng);
+  return e < -0.15;
 }
 
 /**
@@ -324,13 +340,14 @@ export function mostToWin(pos, winner) {
 
 /**
  * Whether the computer (p) accepts the opponent's offer to resign at `level` (1 single, 2 gammon,
- * 3 backgammon): always when that's the most it could still win (mostToWin); otherwise when it's
- * at least what it expects to win from here. In a match, also when it wins the match.
+ * 3 backgammon): always when that's the most it could still win (mostToWin, or with Jacoby and
+ * the cube in the middle, where any win is a single); otherwise when it's at least what it expects
+ * to win from here. In a match, also when it wins the match.
  */
 export function acceptResign(engine, g, p, level, { need = null, rng = Math.random } = {}) {
   const L = LEVELS[level] ?? LEVELS.medium;
   const offered = g.resign.level;
-  if (offered >= mostToWin(g.pos, p)) return true;
+  if (offered >= mostToWin(g.pos, p) || jacobyOn(g)) return true;
   if (need && offered * g.cube.value >= need[0]) return true;
   const onTurn = g.turn ?? p;
   const q = engine.onRoll(g.pos, onTurn, L.ahead);

@@ -8,6 +8,7 @@ import {
   choosePlay,
   shouldDouble,
   shouldTake,
+  shouldBeaver,
   acceptResign,
   mostToWin,
   equity,
@@ -109,23 +110,42 @@ describe('computer opponent', () => {
     expect(mostToWin(home, 0)).toBe(3);
   });
 
-  it('plays whole matches against itself through the session rules', async () => {
-    const rng = seeded(3);
+  it('beavers a double only when it is the favourite', () => {
+    // Player 1 doubled at the start: an even game, no beaver.
+    const even = gameAt(startPosition(), 1, { phase: 'doubled', beaver: true });
+    expect(shouldBeaver(engine, even, 0, 'hard')).toBe(false);
+    // Player 0 (doubled) is nearly home; player 1 hasn't started: beaver.
+    const pos = [empty(), startPosition()[1]];
+    pos[0][2] = 5;
+    pos[0][1] = 5;
+    pos[0][0] = 5;
+    expect(shouldBeaver(engine, gameAt(pos, 1, { phase: 'doubled', beaver: true }), 0, 'hard')).toBe(true);
+  });
+
+  it('with Jacoby and the cube in the middle, a single is all it can win', () => {
+    const pos = [empty(), startPosition()[1]];
+    pos[0][2] = 5;
+    pos[0][1] = 5;
+    pos[0][0] = 5;
+    const g = gameAt(pos, 1, { phase: 'start', jacoby: true, resign: { from: 1, level: 1 } });
+    expect(acceptResign(engine, g, 0, 'hard')).toBe(true);
+    // Once the cube has been turned, gammons count again.
+    expect(acceptResign(engine, { ...g, cube: { value: 2, owner: 1 } }, 0, 'hard')).toBe(false);
+  });
+
+  /** Play a whole session between two levels of the computer until one match (or bankroll) is won. */
+  async function playSession(options, levels, seed) {
+    const rng = seeded(seed);
     const brain = (level) => ({
       play: (g, p, need) => choosePlay(engine, g, p, level, { need, rng }),
       double: (g, p, need) => shouldDouble(engine, g, p, level, { need, rng }),
       take: (g, p, need) => shouldTake(engine, g, p, level, { need, rng }),
+      beaver: (g, p, need) => shouldBeaver(engine, g, p, level, { need, rng }),
       acceptResign: (g, p, need) => acceptResign(engine, g, p, level, { need, rng }),
     });
-    const brains = [brain('easy'), brain('medium')];
+    const brains = levels.map(brain);
     let now = 1000;
-    let s = S.createSession({
-      code: 'TEST23',
-      name: 'Easy',
-      options: { mode: 'match', matchLength: 3 },
-      token: 'a',
-      now,
-    });
+    let s = S.createSession({ code: 'TEST23', name: 'Easy', options, token: 'a', now });
     s = S.join(s, { seat: 1, name: 'Medium', token: 'b', connected: [true, false], now });
     for (let step = 0; step < 5000 && !s.series.matches.length; step++) {
       now += 1000;
@@ -140,9 +160,24 @@ describe('computer opponent', () => {
       }
       if (!acted) s = S.tick(s, { now: now + 5000, rng }).session; // a roll with no moves passes
     }
+    return s;
+  }
+
+  it('plays whole matches against itself through the session rules', async () => {
+    const s = await playSession({ mode: 'match', matchLength: 3 }, ['easy', 'medium'], 3);
     expect(s.series.matches.length).toBe(1);
     const m = s.series.matches[0];
     expect(Math.max(...m.score)).toBeGreaterThanOrEqual(3);
     expect(pointsNeeded({ mode: 'tally' }, 0)).toBe(null);
+  }, 60_000);
+
+  it('plays play money until someone is out of it', async () => {
+    const options = { mode: 'money', stake: 5, bankroll: 100, jacoby: true, beaver: true };
+    const s = await playSession(options, ['easy', 'medium'], 5);
+    expect(s.series.matches.length).toBe(1);
+    const [m] = s.series.matches;
+    expect(m.score[m.winner]).toBe(200); // all of it
+    expect(m.score[1 - m.winner]).toBe(0);
+    expect(s.series.balance).toEqual([100, 100]); // a fresh start for the next round
   }, 60_000);
 });

@@ -2,12 +2,12 @@
 // and a "brain" that makes the decisions (engine.js, possibly in a Web Worker, so its answers may
 // be promises). local.js carries the steps out with human-like pauses; the tests play whole games
 // with it.
-import { canDouble } from '../../shared/game.js';
+import { canDouble, canBeaver } from '../../shared/game.js';
 import { nextMoves, isCompletePlay, sameMove } from '../../shared/rules.js';
 
 /**
  * The points each side still needs in a match, from `seat`'s side: [mine, theirs]; null in a
- * points tally (money play).
+ * points tally or play money (money play).
  */
 export function pointsNeeded(series, seat) {
   if (series.mode !== 'match') return null;
@@ -17,7 +17,8 @@ export function pointsNeeded(series, seat) {
 /**
  * The messages the computer in `seat` sends next, in order (as a player's client would send them:
  * { type: 'action', action } or { type: 'ready' }); [] when it's not its turn to do anything.
- * `brain` has play / double / take / acceptResign (g, seat, need) -> answer (or a promise of one).
+ * `brain` has play / double / take / beaver / acceptResign (g, seat, need) -> answer (or a promise
+ * of one); beaver is optional.
  */
 export async function botStep(session, seat, brain) {
   const g = session.game;
@@ -38,7 +39,8 @@ export async function botStep(session, seat, brain) {
   if (g.phase === 'opening') return g.opening[seat] === null ? [act('roll')] : [];
   if (g.phase === 'doubled') {
     if (g.turn === seat) return []; // waiting for the player's answer
-    return [act((await brain.take(g, seat, need)) ? 'take' : 'drop')];
+    if (!(await brain.take(g, seat, need))) return [act('drop')];
+    return [act(canBeaver(g, seat) && (await brain.beaver?.(g, seat, need)) ? 'beaver' : 'take')];
   }
   if (g.turn !== seat) return [];
   if (g.phase === 'start') {

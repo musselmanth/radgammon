@@ -1,12 +1,13 @@
 /*
- * One game of backgammon as a state machine: the opening roll, turns, the doubling cube, resigning,
- * and the automatic play used when a turn timer runs out (and the forfeit after too many). Pure functions on plain JSON objects, so
+ * One game of backgammon as a state machine: the opening roll, turns, the doubling cube (with the
+ * money-play rules Jacoby and beavers, as options), resigning, and the automatic play used when a
+ * turn timer runs out (and the forfeit after too many). Pure functions on plain JSON objects, so
  * the server can store a game and send it to both clients as-is.
  *
  * Phases:
  *   'opening'  each player rolls one die; the higher roll moves first using both dice (ties re-roll)
  *   'start'    the player on turn may double, then rolls
- *   'doubled'  the other player must take or drop the offered double
+ *   'doubled'  the other player must take or drop the offered double (or beaver it)
  *   'moving'   the player on turn moves checkers (with undo), then confirms
  *   'over'     someone won; `result` says how
  *
@@ -43,8 +44,19 @@ const fail = (msg) => {
 /** One die roll, 1..6. */
 export const rollDie = (rng) => 1 + Math.floor(rng() * 6);
 
-/** A new game. `crawford` true turns the doubling cube off for this game (the Crawford game). */
-export function newGame({ crawford = false } = {}) {
+/**
+ * A new game. `crawford` true turns the doubling cube off for this game (the Crawford game); `cube`
+ * false means there's no cube at all. `maxCube`: the highest the cube may go (play money: see
+ * series.js cubeLimit). `jacoby`: gammons and backgammons count as single games until the cube
+ * has been turned. `beaver`: a player who is doubled may redouble straight away, keeping the cube.
+ */
+export function newGame({
+  crawford = false,
+  cube = true,
+  maxCube = MAX_CUBE,
+  jacoby = false,
+  beaver = false,
+} = {}) {
   return {
     phase: 'opening',
     pos: startPosition(),
@@ -57,6 +69,10 @@ export function newGame({ crawford = false } = {}) {
     auto: [], // for each move in played: whether the game made it (forced) rather than the player
     cube: { value: 1, owner: null }, // owner null = in the middle, either player may double
     crawford,
+    noCube: !cube,
+    maxCube: Math.min(maxCube ?? MAX_CUBE, MAX_CUBE),
+    jacoby,
+    beaver,
     resign: null, // a pending resignation offer: { from, level } (level 1, 2 or 3)
     result: null, // when over: { winner, kind, multiplier, cube, points }
     firstTurn: false, // the first turn, played with the two opening dice (one from each player)
@@ -70,11 +86,23 @@ export function canDouble(g, p) {
     g.phase === 'start' &&
     g.turn === p &&
     !g.crawford &&
+    !g.noCube &&
     !g.resign &&
-    g.cube.value < MAX_CUBE &&
+    g.cube.value * 2 <= (g.maxCube ?? MAX_CUBE) &&
     (g.cube.owner === null || g.cube.owner === p)
   );
 }
+
+/** Whether player p, just doubled, may beaver: redouble straight away, keeping the cube. */
+export function canBeaver(g, p) {
+  return g.phase === 'doubled' && g.turn !== p && !!g.beaver && g.cube.value * 4 <= (g.maxCube ?? MAX_CUBE);
+}
+
+/**
+ * What a game result of `multiplier` (1 single, 2 gammon, 3 backgammon) is worth in points now:
+ * times the cube, and with Jacoby only a single while the cube hasn't been turned.
+ */
+export const worth = (g, multiplier) => (g.jacoby && g.cube.value === 1 ? 1 : multiplier) * g.cube.value;
 
 /** The legal next single moves for the player on turn (empty outside the moving phase). */
 export function legalNext(g) {
@@ -129,17 +157,22 @@ function playForced(g, p, events) {
   }
 }
 
-/** End the game with `winner` winning `multiplier` times the cube. */
+/**
+ * End the game with `winner` winning `multiplier` times the cube (see worth; `jacoby` in the result
+ * when that made a gammon or backgammon count as a single).
+ */
 function finish(g, winner, kind, multiplier) {
   g.phase = 'over';
   g.resign = null;
-  g.result = { winner, kind, multiplier, cube: g.cube.value, points: multiplier * g.cube.value };
+  const points = worth(g, multiplier);
+  g.result = { winner, kind, multiplier, cube: g.cube.value, points };
+  if (points < multiplier * g.cube.value) g.result.jacoby = true;
 }
 
 /**
  * Apply an action by player p. Actions:
  *   { type: 'roll' }                    opening die, or the turn's dice
- *   { type: 'double' } / 'take' / 'drop'
+ *   { type: 'double' } / 'take' / 'drop' / 'beaver'
  *   { type: 'move', from, to, die }     one checker move (player's own point numbers)
  *   { type: 'undo' }                    take back the last move this turn
  *   { type: 'confirm' }                 end the turn
@@ -198,6 +231,14 @@ export function apply(game, p, action, rng = Math.random, { forced = true } = {}
       g.cube = { value: g.cube.value * 2, owner: p };
       g.phase = 'start';
       events.push({ type: 'take', player: p, value: g.cube.value });
+      break;
+    }
+
+    case 'beaver': {
+      if (!canBeaver(g, p)) fail("You can't beaver now");
+      g.cube = { value: g.cube.value * 4, owner: p };
+      g.phase = 'start';
+      events.push({ type: 'beaver', player: p, value: g.cube.value });
       break;
     }
 

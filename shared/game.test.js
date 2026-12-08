@@ -5,12 +5,14 @@ import {
   timeout,
   forfeit,
   canDouble,
+  canBeaver,
+  worth,
   canUndo,
   legalNext,
   canConfirm,
   RuleError,
 } from './game.js';
-import { newSeries, recordGame, streak } from './series.js';
+import { newSeries, recordGame, streak, cubeLimit, scoreText } from './series.js';
 import { CHECKERS, OFF, BAR, canMoveAtAll, clonePos, legalPlays } from './rules.js';
 
 /** An rng that produces the given dice values in order. */
@@ -19,9 +21,9 @@ const diceRng = (...values) => {
   return () => (values[i++ % values.length] - 1) / 6 + 0.01;
 };
 
-/** Play the opening: player 0 rolls a, player 1 rolls b. */
-function opened(a, b) {
-  let g = newGame();
+/** Play the opening: player 0 rolls a, player 1 rolls b (`options` for newGame). */
+function opened(a, b, options) {
+  let g = newGame(options);
   g = apply(g, 0, { type: 'roll' }, diceRng(a)).game;
   g = apply(g, 1, { type: 'roll' }, diceRng(b)).game;
   return g;
@@ -79,8 +81,8 @@ describe('a turn', () => {
 });
 
 /** A game at the start of player 0's turn (after 0 played 3-1 and 1 played 2-1... simplified). */
-function startOfTurn() {
-  let g = opened(3, 1);
+function startOfTurn(options) {
+  let g = opened(3, 1, options);
   g = apply(g, 0, { type: 'move', from: 8, to: 5, die: 3 }).game;
   g = apply(g, 0, { type: 'move', from: 6, to: 5, die: 1 }).game;
   return apply(g, 0, { type: 'confirm' }).game; // player 1 to start
@@ -125,6 +127,52 @@ describe('doubling cube', () => {
     const g = startOfTurn();
     g.cube = { value: 64, owner: 1 };
     expect(canDouble(g, 1)).toBe(false);
+  });
+  it('no doubling at all in a game without the cube', () => {
+    const g = startOfTurn({ cube: false });
+    expect(canDouble(g, 1)).toBe(false);
+    expect(() => apply(g, 1, { type: 'double' })).toThrow(RuleError);
+  });
+  it("stops at the game's limit (play money: what the poorer player has)", () => {
+    const g = startOfTurn({ maxCube: 4 });
+    g.cube = { value: 2, owner: 1 };
+    expect(canDouble(g, 1)).toBe(true); // to 4
+    g.cube = { value: 4, owner: 1 };
+    expect(canDouble(g, 1)).toBe(false);
+    expect(canDouble(startOfTurn({ maxCube: 1 }), 1)).toBe(false);
+  });
+  it('beaver: the doubled player redoubles at once and keeps the cube', () => {
+    let g = startOfTurn({ beaver: true });
+    g = apply(g, 1, { type: 'double' }).game;
+    expect(canBeaver(g, 1)).toBe(false); // not the doubler
+    expect(canBeaver(g, 0)).toBe(true);
+    const r = apply(g, 0, { type: 'beaver' });
+    expect(r.game.cube).toEqual({ value: 4, owner: 0 });
+    expect(r.game.phase).toBe('start');
+    expect(r.game.turn).toBe(1); // the doubler rolls
+    expect(r.events).toEqual([{ type: 'beaver', player: 0, value: 4 }]);
+    // Only when the game allows beavers, and not past the cube's limit.
+    const plain = apply(startOfTurn(), 1, { type: 'double' }).game;
+    expect(() => apply(plain, 0, { type: 'beaver' })).toThrow(RuleError);
+    const capped = apply(startOfTurn({ beaver: true, maxCube: 2 }), 1, { type: 'double' }).game;
+    expect(canBeaver(capped, 0)).toBe(false);
+  });
+  it('Jacoby: a gammon counts as a single until the cube is turned', () => {
+    const bearOff = (g) => {
+      g.pos[1] = new Array(26).fill(0);
+      g.pos[1][1] = 1;
+      g.pos[1][OFF] = CHECKERS - 1;
+      g.pos[0] = new Array(26).fill(0);
+      g.pos[0][10] = 15;
+      return apply(g, 1, { type: 'roll' }, diceRng(4, 2)).game.result;
+    };
+    expect(bearOff(startOfTurn({ jacoby: true }))).toMatchObject({ kind: 'gammon', points: 1, jacoby: true });
+    const turned = startOfTurn({ jacoby: true });
+    turned.cube = { value: 2, owner: 1 };
+    expect(bearOff(turned)).toMatchObject({ kind: 'gammon', points: 4 });
+    expect(bearOff(turned).jacoby).toBeUndefined();
+    expect(worth(startOfTurn({ jacoby: true }), 3)).toBe(1);
+    expect(worth(startOfTurn(), 3)).toBe(3);
   });
 });
 
@@ -234,6 +282,26 @@ describe('series', () => {
     expect(streak(s)).toBe(null);
     for (const w of [0, 1, 1, 1]) s = recordGame(s, { winner: w, kind: 'single', cube: 1, points: 1 }).series;
     expect(streak(s)).toEqual({ player: 1, count: 3 });
+  });
+  it('play money: the loser pays points x stake, never more than they have', () => {
+    let s = newSeries({ mode: 'money', stake: 10, bankroll: 200 });
+    expect(scoreText(s, 0)).toBe('$200');
+    expect(cubeLimit(s)).toBe(32); // 32 x $10 covers $200
+    let r = recordGame(s, { winner: 0, kind: 'gammon', cube: 4, points: 8 });
+    s = r.series;
+    expect(s.balance).toEqual([280, 120]);
+    expect(s.history.at(-1).amount).toBe(80);
+    expect(cubeLimit(s)).toBe(16);
+    expect(r.matchWinner).toBe(null);
+    // Bob has $120 left: a 16-point loss takes it all, and both start afresh.
+    r = recordGame(s, { winner: 0, kind: 'backgammon', cube: 8, points: 24 });
+    expect(r.matchWinner).toBe(0);
+    expect(r.series.history.at(-1).amount).toBe(120);
+    expect(r.series.matches.at(-1)).toMatchObject({ winner: 0, score: [400, 0] });
+    expect(r.series.balance).toEqual([200, 200]);
+    expect(r.series.matchesWon).toEqual([1, 0]);
+    expect(cubeLimit(newSeries({ mode: 'money', stake: 100, bankroll: 2000 }))).toBe(32);
+    expect(cubeLimit(newSeries())).toBe(null);
   });
   it('match without Crawford never skips the cube', () => {
     let s = newSeries({ mode: 'match', matchLength: 3, crawford: false });

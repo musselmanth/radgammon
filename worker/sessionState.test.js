@@ -84,13 +84,40 @@ describe('protocol helpers', () => {
     expect(cleanName('  Dave   the  Rave ')).toBe('Dave the Rave');
     expect(cleanName('   ')).toBe(null);
     expect(cleanName('x'.repeat(50)).length).toBe(20);
-    expect(cleanOptions({})).toEqual({ mode: 'tally', matchLength: null, crawford: false, timer: 0 });
+    expect(cleanOptions({})).toEqual({
+      mode: 'tally',
+      matchLength: null,
+      crawford: false,
+      cube: true,
+      timer: 0,
+    });
     expect(cleanOptions({ mode: 'match', matchLength: 7, timer: 60 })).toEqual({
       mode: 'match',
       matchLength: 7,
       crawford: true,
+      cube: true,
       timer: 60,
     });
+    // No cube: no Crawford either. A single game never has a cube.
+    expect(cleanOptions({ mode: 'match', matchLength: 7, cube: false })).toMatchObject({
+      cube: false,
+      crawford: false,
+    });
+    expect(cleanOptions({ mode: 'match', matchLength: 1 })).toMatchObject({ cube: false, crawford: false });
+    // Play money: always a cube; Jacoby and beavers on unless turned off; sensible amounts only.
+    expect(cleanOptions({ mode: 'money', stake: 5, bankroll: 250, beaver: false, cube: false })).toEqual({
+      mode: 'money',
+      matchLength: null,
+      crawford: false,
+      cube: true,
+      stake: 5,
+      bankroll: 250,
+      jacoby: true,
+      beaver: false,
+      timer: 0,
+    });
+    expect(() => cleanOptions({ mode: 'money', stake: 7 })).toThrow();
+    expect(() => cleanOptions({ mode: 'money', stake: 10, bankroll: 15 })).toThrow();
     expect(() => cleanOptions({ mode: 'match', matchLength: 4 })).toThrow();
     expect(cleanOptions({ mode: 'match', matchLength: 25 }).matchLength).toBe(25); // tournament length
     expect(cleanOptions({ mode: 'match' }).matchLength).toBe(7); // the default
@@ -225,7 +252,7 @@ describe('game actions and scoring', () => {
     s = ready(s, 1, opts).session;
     expect(s.game.phase).toBe('over');
     expect(s.proposal).toBe(null);
-    const options = { mode: 'match', matchLength: 7, crawford: false, timer: 60 };
+    const options = { mode: 'match', matchLength: 7, crawford: false, cube: true, timer: 60 };
     s = ready(s, 0, { ...opts, options }).session;
     expect(s.game.phase).toBe('over'); // the guest still has to accept this format
     expect(s.ready).toEqual([true, false]);
@@ -240,6 +267,14 @@ describe('game actions and scoring', () => {
     expect(n.lastMatchWinner).toBe(null);
   });
 
+  it('games get the cube the format says', () => {
+    const money = seated({ mode: 'money', stake: 10, bankroll: 200, beaver: false }).game;
+    expect(money).toMatchObject({ noCube: false, maxCube: 32, jacoby: true, beaver: false });
+    expect(seated({ mode: 'match', matchLength: 1 }).game.noCube).toBe(true);
+    expect(seated({ mode: 'tally', cube: false }).game.noCube).toBe(true);
+    expect(seated({ mode: 'match', matchLength: 5 }).game).toMatchObject({ noCube: false, maxCube: 64 });
+  });
+
   it('rematch: the host proposes first, and it waits for the guest', () => {
     const opts = { now: T0, rng: Math.random };
     let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
@@ -251,6 +286,7 @@ describe('game actions and scoring', () => {
       mode: 'tally',
       matchLength: null,
       crawford: false,
+      cube: true,
       timer: 0,
     });
     s = ready(s, 1, opts).session;

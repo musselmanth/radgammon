@@ -20,7 +20,7 @@ describe('matchmaking', () => {
   it('plays the longest format and timer both chose', () => {
     expect(
       agreedOptions({ formats: [3, 5, 9], timers: [30, 60] }, { formats: [5, 9, 11], timers: [60, 120] }),
-    ).toEqual({ mode: 'match', matchLength: 9, crawford: true, timer: 60 });
+    ).toEqual({ mode: 'match', matchLength: 9, crawford: true, cube: true, timer: 60 });
     // No limit is longest: a points tally beats any match, no timer beats any timer.
     expect(
       agreedOptions(
@@ -29,8 +29,33 @@ describe('matchmaking', () => {
       ),
     ).toEqual({
       mode: 'tally',
+      cube: true,
       timer: 0,
     });
+    // Play money beats even a points tally; it's always the one table.
+    expect(
+      agreedOptions(
+        { formats: ['money', 'tally'], timers: [0] },
+        { formats: ['tally', 'money'], timers: [0] },
+      ),
+    ).toEqual({
+      mode: 'money',
+      stake: 10,
+      bankroll: 500,
+      jacoby: true,
+      beaver: true,
+      cube: true,
+      timer: 0,
+    });
+    // A single game has no cube.
+    expect(agreedOptions({ formats: [1, 5], timers: [0] }, { formats: [1], timers: [0] })).toMatchObject({
+      matchLength: 1,
+      cube: false,
+      crawford: false,
+    });
+    expect(seekText({ formats: ['money', 1, 5, 7], timers: [0] })).toBe(
+      'play money or a single game or a match to 5 or 7 · no timer',
+    );
   });
 
   it('pairs a newcomer with whoever has waited longest among those who fit, never themselves', () => {

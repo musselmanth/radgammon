@@ -19,8 +19,9 @@ import { savedLocal, startLocal, forgetLocal } from './local.js';
 import { LEVELS } from './bot/engine.js';
 import { pref, setPref } from './store.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
-import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
-import { FORMATS } from '../shared/matchmaking.js';
+import { DEFAULT_MATCH, dollars, scoreText } from '../shared/series.js';
+import { FORMATS, MONEY_TABLE } from '../shared/matchmaking.js';
+import { formatForm, formatText, timerText, PLAY_MONEY_NOTE } from './format.js';
 import {
   startLobby,
   setStatus,
@@ -131,7 +132,7 @@ function sessionLink(s, close) {
 
 /** The game against the computer in the sessions list: "vs. Computer (Hard), 2–1". */
 function localLink(local, close) {
-  const pts = local.session.series.points;
+  const series = local.session.series;
   return h(
     'a',
     {
@@ -142,7 +143,7 @@ function localLink(local, close) {
         go('/cpu');
       },
     },
-    `vs. ${local.session.seats[1].name}, ${pts[0]}–${pts[1]}`,
+    `vs. ${local.session.seats[1].name}, ${scoreText(series, 0)}–${scoreText(series, 1)}`,
     h('span', { class: 'code' }, 'CPU'),
   );
 }
@@ -247,55 +248,9 @@ function sessionsSheet() {
   fill();
 }
 
-/** The Host a game sheet: the format (scoring, match length, Crawford, timer), then Create game. */
+/** The Host a game sheet: the format (format.js: scoring, cube and its rules, timer), then Create game. */
 function newGameSheet(name) {
-  const mode = h(
-    'select',
-    { id: 'mode' },
-    h('option', { value: 'tally' }, 'Points tally'),
-    h('option', { value: 'match' }, 'Match'),
-  );
-  const length = h(
-    'select',
-    { id: 'length' },
-    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === DEFAULT_MATCH }, `to ${n}`)),
-  );
-  const crawford = h('input', { type: 'checkbox', id: 'crawford', checked: true });
-  const timer = h(
-    'select',
-    { id: 'timer' },
-    TIMER_OPTIONS.map((t) => h('option', { value: t }, t ? (t < 60 ? `${t}s` : `${t / 60} min`) : 'Off')),
-  );
-  const crawfordInfo = h(
-    'p',
-    { class: 'note', hidden: true },
-    "When one player is 1 point away from winning the match, the next game is played without the doubling cube. This stops the trailing player from doubling every game for free, since they'd have nothing to lose. After that one game, doubling is back.",
-  );
-  const matchOnly = h(
-    'div',
-    { class: 'match-only', hidden: true },
-    h('label', {}, 'Length ', length),
-    h(
-      'label',
-      {},
-      crawford,
-      ' Crawford rule ',
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'info',
-          'aria-label': 'About the Crawford rule',
-          onclick: () => crawfordInfo.toggleAttribute('hidden'),
-        },
-        'ⓘ',
-      ),
-    ),
-  );
-  mode.addEventListener('change', () => {
-    matchOnly.toggleAttribute('hidden', mode.value !== 'match');
-    crawfordInfo.setAttribute('hidden', '');
-  });
+  const format = formatForm();
   const error = h('p', { class: 'error', role: 'alert' });
   const submit = h('button', { type: 'submit', class: 'primary' }, 'Create game');
   const form = h(
@@ -306,13 +261,7 @@ function newGameSheet(name) {
         e.preventDefault();
         submit.disabled = true;
         try {
-          const options = {
-            mode: mode.value,
-            matchLength: Number(length.value),
-            crawford: crawford.checked,
-            timer: Number(timer.value),
-          };
-          const r = await createSession(name, options);
+          const r = await createSession(name, format.value());
           saveSession(r.code, { token: r.token, seat: r.seat, opponent: null, score: null });
           s.close();
           go(`/s/${r.code}`);
@@ -322,10 +271,7 @@ function newGameSheet(name) {
         }
       },
     },
-    h('label', {}, 'Scoring ', mode),
-    matchOnly,
-    crawfordInfo,
-    h('label', {}, 'Turn timer ', timer),
+    format.el,
     error,
     submit,
   );
@@ -345,12 +291,10 @@ function computerSheet(name) {
       h('option', { value: k, selected: k === pref('botLevel', 'medium') }, L.label),
     ),
   );
-  const format = h(
-    'select',
-    { id: 'cpu-format' },
-    h('option', { value: 'tally' }, 'Points tally'),
-    MATCH_LENGTHS.map((n) => h('option', { value: n, selected: n === DEFAULT_MATCH }, `Match to ${n}`)),
-  );
+  // The format last played against the computer (else a match to 7); no turn timer.
+  const format = formatForm(pref('botFormat', { mode: 'match', matchLength: DEFAULT_MATCH }), {
+    timer: false,
+  });
   const form = h(
     'form',
     {
@@ -365,12 +309,8 @@ function computerSheet(name) {
         )
           return;
         setPref('botLevel', level.value);
-        const f = format.value;
-        startLocal(
-          name,
-          level.value,
-          f === 'tally' ? { mode: 'tally' } : { mode: 'match', matchLength: Number(f), crawford: true },
-        );
+        setPref('botFormat', format.value());
+        startLocal(name, level.value, format.value());
         s.close();
         go('/cpu');
       },
@@ -382,20 +322,27 @@ function computerSheet(name) {
           h(
             'button',
             { type: 'button', class: 'primary', onclick: () => (s.close(), go('/cpu')) },
-            `Continue vs. ${local.session.seats[1].name}, ${local.session.series.points[0]}–${local.session.series.points[1]}`,
+            `Continue vs. ${local.session.seats[1].name}, ${scoreText(local.session.series, 0)}–${scoreText(local.session.series, 1)}`,
           ),
           h('p', { class: 'note' }, 'Or start a new game:'),
         )
       : null,
     h('label', {}, 'Level ', level),
-    h('label', {}, 'Scoring ', format),
+    format.el,
     h('button', { type: 'submit', class: local ? '' : 'primary' }, local ? 'Start new game' : 'Play'),
   );
   const s = sheet('Play the computer', form);
 }
 
-/** A turn timer in words: "No timer", "30 s", "1 min". */
-const timerText = (t) => (!t ? 'No timer' : t < 60 ? `${t} s` : `${t / 60} min`);
+/** A format to tick when looking for an opponent, in words. */
+const seekFormatText = (f) =>
+  f === 'money'
+    ? `Play money (${dollars(MONEY_TABLE.stake)} a point)`
+    : f === 'tally'
+      ? 'Points tally'
+      : f === 1
+        ? 'Single game'
+        : `Match to ${f}`;
 
 /**
  * The Find an opponent sheet: tick every format and timer you'd play (remembered); you're
@@ -450,7 +397,12 @@ function findSheet() {
       "Pick everything you'd play. You're paired with someone who picked at least one of the same formats and timers, and play the longest you both picked.",
     ),
     h('h3', {}, 'Format'),
-    chips('formats', FORMATS, 'Formats', (f) => (f === 'tally' ? 'Points tally' : `Match to ${f}`)),
+    chips('formats', FORMATS, 'Formats', seekFormatText),
+    h(
+      'p',
+      { class: 'note' },
+      `Play money: ${dollars(MONEY_TABLE.bankroll)} each, with the Jacoby rule and beavers. ${PLAY_MONEY_NOTE}`,
+    ),
     h('h3', {}, 'Turn timer'),
     chips('timers', TIMER_OPTIONS, 'Turn timers', timerText),
     h('p', { class: 'note' }, 'Chat is off in games with strangers; the reactions still work.'),
@@ -458,12 +410,6 @@ function findSheet() {
     h('button', { type: 'submit', class: 'primary' }, prefs.active ? 'Update search' : 'Find an opponent'),
   );
   const s = sheet('Find an opponent', form);
-}
-
-/** A found game's options in words: "a match to 7, no timer". */
-function optionsText(o) {
-  const format = o.mode === 'match' ? `a match to ${o.matchLength}` : 'a points tally';
-  return `${format}, ${o.timer ? `${timerText(o.timer)} per turn` : 'no timer'}`;
 }
 
 /**
@@ -477,7 +423,7 @@ function matched(msg) {
   sound.yourTurn();
   tell(
     `Match found: ${msg.opponent}`,
-    `You're playing ${optionsText(msg.options)}.` +
+    `You're playing ${formatText(msg.options)}.` +
       (fromComputer ? ' Your game against the computer is saved: carry on with it any time.' : ''),
   );
 }
@@ -562,7 +508,7 @@ function findScreen() {
             'small',
             {},
             local
-              ? `${local.session.series.points[0]}–${local.session.series.points[1]} vs. ${botLevelName(local)} · still looking`
+              ? `${scoreText(local.session.series, 0)}–${scoreText(local.session.series, 1)} vs. ${botLevelName(local)} · still looking`
               : 'Still looking for an opponent meanwhile',
           ),
         ),
@@ -766,7 +712,7 @@ function homeScreen() {
       big(
         'Play the computer',
         local
-          ? `Carry on: ${local.session.series.points[0]}–${local.session.series.points[1]} vs. ${botLevelName(local)}`
+          ? `Carry on: ${scoreText(local.session.series, 0)}–${scoreText(local.session.series, 1)} vs. ${botLevelName(local)}`
           : 'Easy, Medium or Hard · works offline',
         '',
         () => {

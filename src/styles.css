@@ -1709,6 +1709,30 @@ body.gl3d .dcube.can {
 .sheetform button[type='submit'] {
   margin-top: 8px;
 }
+/* ---- The game format fields (format.js) ---- */
+.formatform,
+.fmt-group {
+  display: flex;
+  flex-direction: column;
+}
+.formatform [hidden] {
+  display: none;
+}
+.formatform .rule label {
+  margin: 6px 0;
+}
+.formatform .ruleinfo {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.formatform .playmoney {
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--yellow) 55%, transparent);
+  color: var(--yellow);
+  font-size: 13px;
+}
 /* ---- Playing someone online (main.js, lobby.js) ---- */
 .home .online {
   margin: 0;

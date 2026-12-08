@@ -1,8 +1,9 @@
-// The scoreboard sheet: score, games and matches won, streak, the list of past games, and dice
-// statistics (to settle "the dice are rigged" arguments).
+// The scoreboard sheet: score (or play money left), games and matches won, streak, the list of
+// past games, and dice statistics (to settle "the dice are rigged" arguments).
 import { h, sheet } from './dom.js';
 import { scrollbox } from './scrollbox.js';
-import { streak } from '../shared/series.js';
+import { streak, dollars } from '../shared/series.js';
+import { formatLabel, PLAY_MONEY_NOTE } from './format.js';
 
 const KIND = {
   single: 'single',
@@ -19,6 +20,7 @@ export function openScoreboard(st) {
   const order = [me, 1 - me];
   const name = (p) => seats[p]?.name ?? '—';
   const match = series.mode === 'match';
+  const money = series.mode === 'money';
 
   const row = (label, values, cls = '') =>
     h(
@@ -43,9 +45,12 @@ export function openScoreboard(st) {
     h(
       'tbody',
       {},
-      row(match ? `Match to ${series.matchLength}` : 'Points', series.points, 'big'),
+      money
+        ? row('Play money', series.balance.map(dollars), 'big')
+        : row(match ? formatLabel(st.options) : 'Points', series.points, 'big'),
       row('Games won', series.gamesWon),
       match ? row('Matches won', series.matchesWon) : null,
+      money ? row('Cleaned out', series.matchesWon) : null,
     ),
   );
 
@@ -53,9 +58,12 @@ export function openScoreboard(st) {
   const lastMatch = series.matches?.at(-1);
   const notes = [
     s && s.count > 1 ? `${name(s.player)} has won ${s.count} in a row` : null,
-    lastMatch
-      ? `Last match: ${name(lastMatch.winner)} won ${lastMatch.score[lastMatch.winner]}–${lastMatch.score[1 - lastMatch.winner]}`
-      : null,
+    lastMatch && money
+      ? `Last time, ${name(lastMatch.winner)} won all ${name(1 - lastMatch.winner)}'s play money`
+      : lastMatch
+        ? `Last match: ${name(lastMatch.winner)} won ${lastMatch.score[lastMatch.winner]}–${lastMatch.score[1 - lastMatch.winner]}`
+        : null,
+    money ? `${dollars(series.stake)} a point. ${PLAY_MONEY_NOTE}` : null,
     series.nextIsCrawford || st.game?.crawford ? 'This is the Crawford game: no doubling.' : null,
   ].filter(Boolean);
 
@@ -66,7 +74,7 @@ export function openScoreboard(st) {
         {},
         h('span', { class: 'gno' }, `#${i + 1}`),
         h('b', { class: `p${g.winner}` }, name(g.winner)),
-        h('span', { class: 'pts' }, `+${g.points}`),
+        h('span', { class: 'pts' }, g.amount !== undefined ? `+${dollars(g.amount)}` : `+${g.points}`),
         h('span', { class: 'kind' }, KIND[g.kind] ?? g.kind, g.cube > 1 ? ` · cube ${g.cube}` : ''),
       ),
     )

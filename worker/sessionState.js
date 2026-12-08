@@ -10,7 +10,7 @@
  */
 import { newGame, apply, timeout, forfeit, RuleError } from '../shared/game.js';
 import { other, isCompletePlay } from '../shared/rules.js';
-import { newSeries, recordGame, changeFormat } from '../shared/series.js';
+import { newSeries, recordGame, changeFormat, cubeLimit } from '../shared/series.js';
 import {
   cleanName,
   cleanChat,
@@ -55,7 +55,7 @@ export function createSession({ code, name, options, token, now, matched = false
     lastActive: now,
     matched,
     seats: [{ name: n, token }, null],
-    series: newSeries({ mode: opts.mode, matchLength: opts.matchLength, crawford: opts.crawford }),
+    series: newSeries(opts),
     game: null, // starts once both seats are filled
     gameNo: 0,
     recorded: false, // whether the current (finished) game has been added to the series
@@ -131,9 +131,19 @@ export function join(session, { seat, name, token, connected, now }) {
   return s;
 }
 
-/** Start a new game (in place), with no cube if it's the Crawford game. */
+/**
+ * Start a new game (in place): no cube if the session has none or it's the Crawford game; with
+ * play money, the cube stops at what the poorer player has (series.js cubeLimit).
+ */
 function startGame(s, now) {
-  s.game = newGame({ crawford: s.series.nextIsCrawford });
+  const o = s.options;
+  s.game = newGame({
+    crawford: s.series.nextIsCrawford,
+    cube: o.cube !== false, // (sessions from before the option have a cube)
+    maxCube: cubeLimit(s.series) ?? undefined,
+    jacoby: !!o.jacoby,
+    beaver: !!o.beaver,
+  });
   s.gameNo++;
   s.recorded = false;
   s.lastMatchWinner = null;
@@ -202,7 +212,11 @@ export function turnNotice(s, seat) {
   const them = s.seats[other(seat)]?.name ?? 'Your opponent';
   const title = `Your turn vs. ${them}`;
   if (g.resign) return { title, body: `${them} offers to resign` };
-  if (g.phase === 'doubled') return { title, body: `${them} doubled to ${g.cube.value * 2}: take or drop?` };
+  if (g.phase === 'doubled')
+    return {
+      title,
+      body: `${them} doubled to ${g.cube.value * 2}: take or drop${g.beaver ? ' (or beaver)' : ''}?`,
+    };
   if (g.phase === 'opening') return { title, body: `${them} rolled for the start: your roll` };
   return { title, body: 'Your roll' };
 }

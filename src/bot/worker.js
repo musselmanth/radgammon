@@ -1,7 +1,7 @@
 // The computer opponent's engine (engine.js) in a Web Worker, so its thinking never stalls the
 // board. Loads the networks' weights once, then answers { id, kind, g, p, level, need } with
-// { id, result } (or { id, error }). Kinds: play (the moves), double, take, acceptResign.
-import { createEngine, choosePlay, shouldDouble, shouldTake, acceptResign } from './engine.js';
+// { id, result } (or { id, error }). Kinds: play (the moves), double, take, beaver, acceptResign.
+import { createEngine, choosePlay, shouldDouble, shouldTake, shouldBeaver, acceptResign } from './engine.js';
 
 const load = (name) =>
   fetch(`/ai/${name}.f16`).then((r) => {
@@ -12,7 +12,13 @@ const ready = Promise.all([load('contact'), load('race')]).then(([contact, race]
   createEngine({ contact, race }),
 );
 
-const KINDS = { play: choosePlay, double: shouldDouble, take: shouldTake, acceptResign };
+const KINDS = {
+  play: choosePlay,
+  double: shouldDouble,
+  take: shouldTake,
+  beaver: shouldBeaver,
+  acceptResign,
+};
 
 self.onmessage = async (e) => {
   const { id, kind, g, p, level, need } = e.data;

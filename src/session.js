@@ -21,7 +21,6 @@ import {
   cleanName,
   restoreGame,
   REACTIONS,
-  TIMER_OPTIONS,
   TIMEOUTS_TO_FORFEIT,
   REPLAY_ROLL_MS,
   REPLAY_MOVE_MS,
@@ -29,8 +28,18 @@ import {
   TIE_PAUSE_MS,
   isReplayed,
 } from '../shared/protocol.js';
-import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
-import { apply, newGame, canDouble, canConfirm, canUndo, legalNext } from '../shared/game.js';
+import { dollars, scoreText } from '../shared/series.js';
+import {
+  apply,
+  newGame,
+  canDouble,
+  canBeaver,
+  worth,
+  canConfirm,
+  canUndo,
+  legalNext,
+} from '../shared/game.js';
+import { formatForm, formatText, formatLabel } from './format.js';
 import { pipCount } from '../shared/rules.js';
 import { seekChip } from './lobby.js';
 import { canNotify, shouldAsk, asked, enableNotify, onSubscribe } from './notify.js';
@@ -318,14 +327,14 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     state = null;
     app.replaceChildren(holder);
     const [a, b] = st.seats.map((x, i) => x?.name ?? `Player ${i + 1}`);
-    const p = st.series.points;
+    const sc = (p) => scoreText(st.series, p);
     const by = st.ended ? st.seats[st.ended.by]?.name : null;
     holder.replaceChildren(
       h(
         'div',
         { class: 'card' },
         h('h2', {}, 'This session has ended'),
-        h('p', {}, `${a} ${p[0]}–${p[1]} ${b}`),
+        h('p', {}, `${a} ${sc(0)}–${sc(1)} ${b}`),
         by ? h('p', { class: 'note' }, `${by} ended it, so it can't be played any more.`) : null,
         h(
           'div',
@@ -515,6 +524,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         else if (e.type === 'roll') step({ type: 'roll' }, e.dice);
         else if (e.type === 'move') step({ type: 'move', ...e.move });
         else if (e.type === 'take') step({ type: 'take' });
+        else if (e.type === 'beaver') step({ type: 'beaver' });
         else if (e.type === 'resign-rejected') step({ type: 'reject-resign' });
         else continue;
       } catch {
@@ -542,7 +552,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     if (!previewing)
       save({
         opponent: st.seats[opp]?.name ?? null,
-        score: st.seats[opp] ? `${series.points[me]}–${series.points[opp]}` : null,
+        score: st.seats[opp] ? `${scoreText(series, me)}–${scoreText(series, opp)}` : null,
         ...(st.ended ? { over: true } : {}), // listed under Ended sessions from now on
       });
 
@@ -563,11 +573,18 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       c.dot.title = seat?.connected ? 'Connected' : 'Not connected';
       c.name.textContent = seat ? seat.name : previewing && p === me ? '' : 'Waiting…'; // (you) follows
       // A score going up pops (not on the first draw, or when a new match starts it afresh).
-      const was = Number(c.score.textContent);
-      c.score.textContent = String(series.points[p]);
-      if (c.score.dataset.shown && series.points[p] > was) moments.score(p);
+      const now = series.mode === 'money' ? series.balance[p] : series.points[p];
+      const was = Number(c.score.dataset.value);
+      c.score.textContent = scoreText(series, p);
+      if (c.score.dataset.shown && now > was) moments.score(p);
       c.score.dataset.shown = '1';
-      c.score.title = series.mode === 'match' ? `Match to ${series.matchLength}` : 'Points';
+      c.score.dataset.value = String(now);
+      c.score.title =
+        series.mode === 'money'
+          ? 'Play money left (pretend)'
+          : series.mode === 'match'
+            ? formatLabel(state.options)
+            : 'Points';
       c.pips.textContent = game ? `${pipCount(game.pos, p)} pips` : '';
     }
     status.textContent = statusText();
@@ -660,10 +677,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     if (!g) return 'Waiting for your opponent to join';
     const me = state.you;
     const series = state.series;
-    const extra = [
-      series.mode === 'match' ? `Match to ${series.matchLength}` : null,
-      g.crawford ? 'Crawford game' : null,
-    ].filter(Boolean);
+    const extra = [formatLabel(state.options), g.crawford ? 'Crawford game' : null].filter(Boolean);
     let s;
     const pz = state.pause;
     if (state.ended) s = 'Session ended';
@@ -734,6 +748,9 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       );
     }
     const v = g.cube.value;
+    /** Points in words, or play money: "2 points", "$20". */
+    const amount = (pts) =>
+      state.series.mode === 'money' ? dollars(pts * state.series.stake) : `${pts} point${pts > 1 ? 's' : ''}`;
     if (g.phase === 'doubled') {
       if (g.turn === me)
         return card(
@@ -745,15 +762,21 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         'ask',
         h('div', { class: 'ocube' }, String(v * 2)),
         h('h2', {}, `${name(g.turn)} doubles`),
-        h('p', { class: 'note' }, `Take to play on for ${v * 2}, or drop and lose ${v}.`),
+        h(
+          'p',
+          { class: 'note' },
+          `Take to play on for ${amount(v * 2)}, or drop and lose ${amount(v)}.`,
+          canBeaver(g, me) ? ` Or beaver: take and redouble to ${v * 4}, keeping the cube.` : '',
+        ),
         buttons(
           btn('Take', () => act({ type: 'take' }), 'primary'),
-          btn(`Drop (−${v})`, () => act({ type: 'drop' })),
+          canBeaver(g, me) ? btn(`Beaver (${v * 4})`, () => act({ type: 'beaver' })) : null,
+          btn(`Drop (−${state.series.mode === 'money' ? amount(v) : v})`, () => act({ type: 'drop' })),
         ),
       );
     }
     if (g.resign) {
-      const pts = g.resign.level * v;
+      const pts = worth(g, g.resign.level);
       if (g.resign.from === me)
         return card(
           'wait',
@@ -766,7 +789,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         h(
           'p',
           { class: 'note' },
-          `${KINDS[['', 'single', 'gammon', 'backgammon'][g.resign.level]]}: you'd win ${pts} point${pts > 1 ? 's' : ''}.`,
+          `${KINDS[['', 'single', 'gammon', 'backgammon'][g.resign.level]]}: you'd win ${amount(pts)}.`,
         ),
         buttons(
           btn('Accept', () => act({ type: 'accept-resign' }), 'primary'),
@@ -790,13 +813,13 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
   /** The card over the board once the session has ended: who ended it, the score, the scoreboard. */
   function endedCard() {
     const me = state.you;
-    const p = state.series.points;
+    const sc = (p) => scoreText(state.series, p);
     const by = state.ended.by;
     return h(
       'div',
       { class: 'ocard ended' },
       h('h2', {}, 'Session ended'),
-      h('p', {}, `You ${p[me]}–${p[1 - me]} ${name(1 - me)}`),
+      h('p', {}, `You ${sc(me)}–${sc(1 - me)} ${name(1 - me)}`),
       h('p', { class: 'note' }, by === me ? 'You ended this session.' : `${name(by)} ended this session.`),
       h(
         'div',
@@ -823,17 +846,30 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
             : KINDS[r.kind];
     const mw = state.lastMatchWinner;
     const lastMatch = series.matches?.at(-1);
+    const money = series.mode === 'money';
     const matchLine =
-      mw !== null && lastMatch
-        ? `${mw === me ? 'You win' : `${name(mw)} wins`} the match ${lastMatch.score[mw]}–${lastMatch.score[1 - mw]}!`
-        : null;
+      mw === null || !lastMatch
+        ? null
+        : money
+          ? mw === me
+            ? `You've won all ${name(1 - me)}'s play money!`
+            : `${name(mw)} has won all your play money!`
+          : `${mw === me ? 'You win' : `${name(mw)} wins`} the match ${lastMatch.score[mw]}–${lastMatch.score[1 - mw]}!`;
+    const won$ = money ? (series.history.at(-1)?.amount ?? r.points * series.stake) : null;
     const prompt = nextStep(mw !== null);
     return h(
       'div',
       { class: `ocard result ${won ? 'win' : 'lose'}${mw !== null ? ' match' : ''}` },
       h('h2', {}, won ? 'You win!' : `${name(r.winner)} wins`),
-      h('div', { class: 'plus' }, `+${r.points}`),
-      h('p', { class: 'note' }, how, r.cube > 1 ? ` · cube ${r.cube}` : ''),
+      h('div', { class: 'plus' }, money ? `+${dollars(won$)}` : `+${r.points}`),
+      h(
+        'p',
+        { class: 'note' },
+        how,
+        r.cube > 1 ? ` · cube ${r.cube}` : '',
+        r.jacoby ? ' · counts as a single (Jacoby)' : '',
+        money && won$ < r.points * series.stake ? ` · all ${name(1 - r.winner)} had left` : '',
+      ),
       matchLine ? h('p', { class: 'matchline' }, matchLine) : null,
       prompt.line ? h('p', { class: `nextline${prompt.waiting ? '' : ' them'}` }, prompt.line) : null,
       h(
@@ -882,47 +918,9 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     return { line: null, button: go('Rematch', () => ready()) };
   }
 
-  /** A game format in words: "a match to 7 · Crawford · 60 s timer". */
-  function formatText(o) {
-    const parts = [o.mode === 'match' ? `a match to ${o.matchLength}` : 'a points tally'];
-    if (o.mode === 'match' && o.crawford) parts.push('Crawford');
-    if (o.timer) parts.push(`${o.timer} s timer`);
-    return parts.join(' · ');
-  }
-
   /** The host chooses the rematch's format (starting from the current one) and proposes it. */
   function rematchSheet() {
-    const o = state.options;
-    const mode = h(
-      'select',
-      {},
-      h('option', { value: 'match', selected: o.mode === 'match' }, 'Match'),
-      h('option', { value: 'tally', selected: o.mode === 'tally' }, 'Points tally'),
-    );
-    const length = h(
-      'select',
-      {},
-      MATCH_LENGTHS.map((n) =>
-        h('option', { value: n, selected: n === (o.matchLength ?? DEFAULT_MATCH) }, `to ${n}`),
-      ),
-    );
-    const crawford = h('input', { type: 'checkbox', checked: o.mode !== 'match' || o.crawford });
-    const timer = h(
-      'select',
-      {},
-      TIMER_OPTIONS.map((t) =>
-        h('option', { value: t, selected: t === o.timer }, t ? (t < 60 ? `${t}s` : `${t / 60} min`) : 'Off'),
-      ),
-    );
-    const matchOnly = h(
-      'div',
-      {},
-      h('label', {}, 'Length ', length),
-      h('label', {}, crawford, ' Crawford rule'),
-    );
-    const sync = () => (matchOnly.hidden = mode.value !== 'match');
-    mode.addEventListener('change', sync);
-    sync();
+    const format = formatForm(state.options, { timer: !local });
     const sh = sheet(
       'Rematch',
       h(
@@ -931,22 +929,12 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
           class: 'rematch',
           onsubmit: (e) => {
             e.preventDefault();
-            conn.send({
-              type: 'ready',
-              options: {
-                mode: mode.value,
-                matchLength: Number(length.value),
-                crawford: crawford.checked,
-                timer: Number(timer.value),
-              },
-            });
+            conn.send({ type: 'ready', options: format.value() });
             sh.close();
           },
         },
         h('p', { class: 'note' }, `Choose the format; ${name(1 - state.you)} accepts it to start.`),
-        h('label', {}, 'Scoring ', mode),
-        matchOnly,
-        h('label', {}, 'Turn timer ', timer),
+        format.el,
         h('button', { class: 'primary' }, 'Propose rematch'),
       ),
     );
@@ -1029,7 +1017,6 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
 
   /** Ask how much to resign for: a single game, a gammon or a backgammon, times the cube. */
   function resign() {
-    const v = game.cube.value;
     const choice = (level) =>
       h(
         'button',
@@ -1040,7 +1027,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
             act({ type: 'resign', level });
           },
         },
-        `${KINDS[['', 'single', 'gammon', 'backgammon'][level]]} (${level * v})`,
+        `${KINDS[['', 'single', 'gammon', 'backgammon'][level]]} (${state.series.mode === 'money' ? dollars(worth(game, level) * state.series.stake) : worth(game, level)})`,
       );
     resignSheet = sheet(
       'Resign',
@@ -1048,9 +1035,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         'div',
         { class: 'resign' },
         h('p', { class: 'note' }, `Offer ${name(1 - state.you)} the game. They can accept, or play on.`),
-        choice(1),
-        choice(2),
-        choice(3),
+        // (With Jacoby and the cube in the middle, a gammon costs no more than a single.)
+        [1, 2, 3].filter((l) => l === 1 || worth(game, l) > worth(game, l - 1)).map(choice),
       ),
       { onClose: () => (resignSheet = null) },
     );
@@ -1091,6 +1077,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       case 'double':
         return sound.cube('double');
       case 'take':
+      case 'beaver':
         return sound.cube('take');
       case 'drop':
         sound.cube('drop');
@@ -1171,6 +1158,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         return drawer.addLog(`${n(e.player)} doubles to ${e.value}`, !replaying);
       case 'take':
         return drawer.addLog(`${n(e.player)} takes`, !replaying);
+      case 'beaver':
+        return drawer.addLog(`${n(e.player)} beavers: the cube goes to ${e.value}`, !replaying);
       case 'drop':
         return drawer.addLog(`${n(e.player)} drops`, !replaying);
       case 'resign-offer':
