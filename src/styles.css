@@ -948,36 +948,59 @@ body.playing #app {
   inset: 0 4%;
   height: 88%;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
-  background: linear-gradient(180deg, var(--tri) 0%, transparent 100%);
-  opacity: 0.9;
+  background: linear-gradient(180deg, var(--tri) 0%, var(--tri-tip) 100%);
 }
 .point.bottom .tri {
   top: auto;
   bottom: 0;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  background: linear-gradient(0deg, var(--tri) 0%, transparent 100%);
+  background: linear-gradient(0deg, var(--tri) 0%, var(--tri-tip) 100%);
 }
+/* Each triangle's colour: --tri at the edge, fading to --tri-tip at the point; --tri-glow is the
+   same colour, brighter, for a destination's pulse. */
 .point.odd {
-  --tri: color-mix(in srgb, var(--mid) 55%, transparent);
+  --tri: color-mix(in srgb, var(--mid) 72%, transparent);
+  --tri-tip: color-mix(in srgb, var(--mid) 16%, transparent);
+  --tri-glow: color-mix(in srgb, var(--mid) 70%, white 30%);
 }
 .point.even {
-  --tri: color-mix(in srgb, var(--hot) 38%, transparent);
+  --tri: color-mix(in srgb, var(--hot) 55%, transparent);
+  --tri-tip: color-mix(in srgb, var(--hot) 12%, transparent);
+  --tri-glow: color-mix(in srgb, var(--hot) 70%, white 30%);
 }
 .point.dest {
-  --tri: rgba(255, 210, 63, 0.75);
   cursor: pointer;
 }
 .point.dest.preview,
 .tray.dest.preview {
   cursor: default;
 }
-.point.dest .tri {
-  opacity: 1;
+/* A destination pulses in its own colour: a brighter wash of it fades in and out over the
+   triangle (inside its clip-path, so it keeps the triangle's shape). */
+.point .tri::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    var(--tri-glow) 0%,
+    color-mix(in srgb, var(--tri-glow) 35%, transparent) 100%
+  );
+}
+.point.bottom .tri::after {
+  background: linear-gradient(
+    0deg,
+    var(--tri-glow) 0%,
+    color-mix(in srgb, var(--tri-glow) 35%, transparent) 100%
+  );
+}
+.point.dest .tri::after {
   animation: dest-pulse 1.2s ease-in-out infinite;
 }
 @keyframes dest-pulse {
   50% {
-    opacity: 0.55;
+    opacity: 0.85;
   }
 }
 .stack {
@@ -1111,7 +1134,12 @@ body.playing #app {
   cursor: pointer;
   background: rgba(255, 210, 63, 0.25);
   box-shadow: inset 0 0 0 2px var(--yellow);
-  animation: dest-pulse 1.2s ease-in-out infinite;
+  animation: tray-pulse 1.2s ease-in-out infinite;
+}
+@keyframes tray-pulse {
+  50% {
+    opacity: 0.55;
+  }
 }
 .tray.dest .badge {
   top: 50%;
