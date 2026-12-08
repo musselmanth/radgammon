@@ -20,6 +20,8 @@ import {
   seatForToken,
   seatsInfo,
   clockOn,
+  waitingOn,
+  turnNotice,
   SessionError,
   AUTO_PASS_MS,
   AUTO_DONE_MS,
@@ -521,5 +523,40 @@ describe('a turn with no choices', () => {
     const t = tick(r.session, { now: due, rng: Math.random });
     expect(t.events.map((e) => e.type)).toEqual(['turn']); // not 'pass': she did move
     expect(t.session.game.turn).toBe(1);
+  });
+});
+
+describe('turn notifications', () => {
+  const opts = { now: T0, rng: Math.random };
+  it('waits on whoever has to decide: the other opening roller, the mover, the doubled player', () => {
+    let s = seated();
+    expect(waitingOn(s)).toBe(null); // nobody has rolled for the start
+    s = act(s, 0, { type: 'roll' }, { now: T0, rng: diceRng(6) }).session;
+    expect(waitingOn(s)).toBe(1);
+    expect(turnNotice(s, 1)).toEqual({
+      title: 'Your turn vs. Ann',
+      body: 'Ann rolled for the start: your roll',
+    });
+    s = act(s, 1, { type: 'roll' }, { now: T0, rng: diceRng(1) }).session;
+    expect(waitingOn(s)).toBe(0); // Ann moves her 6-1
+    s = act(s, 0, { type: 'move', from: 13, to: 7, die: 6 }, opts).session;
+    s = act(s, 0, { type: 'move', from: 8, to: 7, die: 1 }, opts).session;
+    s = act(s, 0, { type: 'confirm' }, opts).session;
+    expect(waitingOn(s)).toBe(1);
+    expect(turnNotice(s, 1).body).toBe('Your roll');
+    s = act(s, 1, { type: 'double' }, opts).session;
+    expect(waitingOn(s)).toBe(0);
+    expect(turnNotice(s, 0)).toEqual({ title: 'Your turn vs. Bob', body: 'Bob doubled to 2: take or drop?' });
+  });
+
+  it('waits on nobody when the game is over or the session has ended', () => {
+    let s = opened(seated(), 6, 1);
+    s = act(s, 0, { type: 'resign', level: 1 }, opts).session;
+    expect(waitingOn(s)).toBe(1);
+    expect(turnNotice(s, 1).body).toBe('Ann offers to resign');
+    s = act(s, 1, { type: 'accept-resign' }, opts).session;
+    expect(waitingOn(s)).toBe(null);
+    s = endSession(opened(seated(), 6, 1), 0, opts).session;
+    expect(waitingOn(s)).toBe(null);
   });
 });

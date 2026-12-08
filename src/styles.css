@@ -1762,6 +1762,27 @@ body.gl3d .dcube.can {
 .finding .error:empty {
   display: none;
 }
+/* The waiting page's "While you wait" box: the computer, without giving up your place. */
+.meanwhile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--glass);
+}
+.meanwhile h2 {
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+.meanwhile .note {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+}
 /* Still looking, in a game against the computer: a small chip in the top bar (lobby.js seekChip). */
 .seekchip {
   display: inline-flex;

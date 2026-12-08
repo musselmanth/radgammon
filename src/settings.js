@@ -1,6 +1,6 @@
 // The Settings sheet, from the home page's gear button and the game's ⋯ menu: the play settings
-// (animated on/off switches), the colour theme (themes.js) and syncing across your devices with a
-// code (sync.js).
+// (animated on/off switches; turn notifications in the installed app, notify.js), the colour theme
+// (themes.js) and syncing across your devices with a code (sync.js).
 // Changing a setting announces 'radgammon:settings', so an open game picks it up.
 import { h, sheet, ask } from './dom.js';
 import { pref, setPref } from './store.js';
@@ -8,6 +8,7 @@ import { soundOn, setSound } from './sound.js';
 import { syncState, syncNow, startSync, joinSync, stopSync, onSyncChange } from './sync.js';
 import { prettySyncCode, parseSyncCode } from '../shared/sync.js';
 import { THEMES, themeId, setTheme } from './themes.js';
+import { notifyState, enableNotify, disableNotify } from './notify.js';
 
 /** The colour theme picker: a swatch per theme (its two seat colours on its background). */
 function themePicker() {
@@ -53,6 +54,40 @@ function toggle(label, about, get, set) {
   return item;
 }
 
+/**
+ * Turn notifications (the installed app only; nothing elsewhere): a switch, or a note when they've
+ * been turned off for the app in the phone's settings.
+ */
+function notifyToggle() {
+  const state = notifyState();
+  const about = 'In games without a timer, when the app isn’t open';
+  if (state === null) return null;
+  if (state === 'blocked')
+    return h(
+      'div',
+      { class: 'setting' },
+      h(
+        'span',
+        {},
+        h('b', {}, 'Turn notifications'),
+        h('small', {}, 'Turned off for Radgammon in your phone’s settings: turn them on there'),
+      ),
+    );
+  let on = state === 'on';
+  const item = toggle(
+    'Turn notifications',
+    about,
+    () => on,
+    async (v) => {
+      on = v; // the switch moves straight away; the phone's permission prompt follows
+      if (v) on = (await enableNotify()) === 'on';
+      else await disableNotify();
+      item.setAttribute('aria-checked', String(on)); // e.g. back off if permission was refused
+    },
+  );
+  return item;
+}
+
 /** When something happened, in words. */
 function ago(t) {
   const s = Math.round((Date.now() - t) / 1000);
@@ -80,6 +115,7 @@ export function openSettings() {
       (v) => setPref('singleTap', v),
     ),
     toggle('Sound', null, soundOn, setSound),
+    notifyToggle(),
   );
   const looks = themePicker();
 

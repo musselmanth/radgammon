@@ -8,8 +8,11 @@
  *   POST /api/sync/start          { data } -> { code, data }: start syncing a player's devices
  *   POST /api/sync                { code, data } -> { data }: merge in a device's, get everything
  *   GET  /api/lobby/ws            -> WebSocket to the Lobby (online counts, matchmaking; lobby.js)
+ *   GET  /api/push/key            -> { key }: the VAPID public key, to subscribe to turn notifications
  * The Session Durable Object (one per code) stores the session, talks to both players over
- * hibernating WebSockets and uses alarms for the turn timer, auto-passes and expiry. The session
+ * hibernating WebSockets and uses alarms for the turn timer, auto-passes and expiry. In games
+ * without a timer it sends a turn notification (Web Push, webpush.js) to a player whose turn it
+ * has become while they're away (no visible page). The session
  * rules themselves are pure functions in worker/sessionState.js; see shared/protocol.js for the
  * messages.
  */
@@ -17,6 +20,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODE_RE, randomCode, CODE_CHARS } from '../shared/protocol.js';
 import { mergeSync, emptySync, parseSyncCode, SYNC_CODE_LENGTH } from '../shared/sync.js';
 import * as S from './sessionState.js';
+import { sendPush, cleanSubscription } from './webpush.js';
 
 export { Lobby } from './lobby.js';
 
@@ -81,6 +85,11 @@ export default {
       const body = await request.json().catch(() => ({}));
       const r = await env.SESSIONS.getByName(code).end(body.token);
       return json(r, r.ok || r.gone ? 200 : 403);
+    }
+
+    if (url.pathname === '/api/push/key') {
+      const keys = await env.LOBBY.getByName('lobby').vapidKeys();
+      return json({ key: keys.publicKey });
     }
 
     if (url.pathname === '/api/lobby/ws') {
@@ -243,7 +252,7 @@ export class Session extends DurableObject {
         this.session = renamed;
         await this.save();
       }
-      return this.seat(ws, found, msg.token);
+      return this.seat(ws, found, msg.token, undefined, msg);
     }
 
     if (msg.type === 'join') {
@@ -272,6 +281,14 @@ export class Session extends DurableObject {
     if (seat === null) throw new S.SessionError('Join first');
 
     switch (msg.type) {
+      case 'visible': {
+        // Whether the player's page is showing (a hidden one gets turn notifications).
+        ws.serializeAttachment({ ...ws.deserializeAttachment(), hidden: !msg.visible });
+        return;
+      }
+      case 'push': {
+        return this.subscribe(seat, msg.subscription);
+      }
       case 'action': {
         const r = S.act(this.session, seat, msg.action, { now, rng: cryptoRng });
         this.session = S.logEvents(r.session, r.events);
@@ -306,8 +323,9 @@ export class Session extends DurableObject {
   }
 
   /** Attach a socket to a seat, welcome it, and tell everyone else (by default, that they're connected). */
-  async seat(ws, seat, token, events = [{ type: 'presence' }]) {
-    ws.serializeAttachment({ seat });
+  async seat(ws, seat, token, events = [{ type: 'presence' }], hello = {}) {
+    ws.serializeAttachment({ seat, hidden: hello.visible === false });
+    if (hello.push) await this.subscribe(seat, hello.push);
     const connected = this.connected();
     send(ws, {
       type: 'welcome',
@@ -390,6 +408,64 @@ export class Session extends DurableObject {
         if (ws === ackWs && ack !== undefined) msg.ack = ack;
         send(ws, msg);
       }
+    }
+    // A turn notification, if one is due (in the background: the players' updates are sent).
+    if (this.session) this.ctx.waitUntil(this.notifyTurn().catch((e) => console.error('notify', e)));
+  }
+
+  /**
+   * Keep a player's push subscription (one per device, a few at most) for turn notifications;
+   * null or a bad one is ignored.
+   */
+  async subscribe(seat, subscription) {
+    const sub = cleanSubscription(subscription);
+    if (!sub) return;
+    const all = (await this.ctx.storage.get('push')) ?? [[], []];
+    if (all[seat].some((x) => x.endpoint === sub.endpoint)) return;
+    all[seat] = [...all[seat], sub].slice(-4);
+    await this.ctx.storage.put('push', all);
+  }
+
+  /**
+   * After a change: if the game has just started waiting on a player (their turn, a double to
+   * answer...) in a game without a turn timer, and they have no page showing, send their devices a
+   * notification. Subscriptions the push service says are gone are forgotten.
+   */
+  async notifyTurn() {
+    const s = this.session;
+    const seat = s ? S.waitingOn(s) : null;
+    const last = (await this.ctx.storage.get('waitingOn')) ?? null;
+    if (seat === last) return;
+    await this.ctx.storage.put('waitingOn', seat);
+    if (seat === null || s.options.timer) return;
+    const here = this.ctx
+      .getWebSockets()
+      .some(
+        (ws) =>
+          ws.readyState === 1 &&
+          ws.deserializeAttachment()?.seat === seat &&
+          !ws.deserializeAttachment()?.hidden,
+      );
+    if (here) return;
+    const all = (await this.ctx.storage.get('push')) ?? [[], []];
+    if (!all[seat].length) return;
+    const keys = await this.env.LOBBY.getByName('lobby').vapidKeys();
+    const notice = S.turnNotice(s, seat);
+    const data = { ...notice, url: `/s/${s.code}`, tag: `turn-${s.code}` };
+    const gone = [];
+    await Promise.all(
+      all[seat].map(async (sub) => {
+        try {
+          const status = await sendPush(sub, data, keys, { topic: `turn${s.code}` });
+          if (status === 404 || status === 410) gone.push(sub.endpoint);
+        } catch (e) {
+          console.error('push', e);
+        }
+      }),
+    );
+    if (gone.length) {
+      all[seat] = all[seat].filter((x) => !gone.includes(x.endpoint));
+      await this.ctx.storage.put('push', all);
     }
   }
 

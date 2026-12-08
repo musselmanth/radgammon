@@ -310,13 +310,15 @@ play (remembered). Two players pair only if they share at least one format and o
 game uses the longest they share (a points tally counts as longer than any match, no timer as
 longer than any timer; Crawford on). Among those who fit, whoever has waited longest is paired
 first, and becomes the host (seat 0). The waiting page (/find) shows what you asked for, how long
-you've waited and the online counts, with Change, Cancel, and Play the computer while you wait
-(or Continue your computer game). While looking, the home page shows a bar at the bottom ("Looking
+you've waited and the online counts, with Change what you'd play and Stop looking, then a "While
+you wait" box saying you keep looking while you play, with Play the computer (or Continue). While looking, the home page shows a bar at the bottom ("Looking
 for an opponent…", Cancel); a game against the computer shows a small "Looking…" chip in its top
 bar instead, out of the board's way (tap: what you're looking for, Waiting page, Stop looking). When a match is found you're taken to the game with a "Match found"
 message; a computer game under way is saved, to carry on later. Opening another session while
 looking stops the search (with a message). A search survives a reload or dropped connection
-within 10 minutes. Games with strangers have no chat (reactions only) and are normal sessions
+within 10 minutes. You're only in the queue while a Radgammon page is open (the Lobby holds your
+search on your connection): closing the app, or a phone dropping it in the background, takes you
+out; reopening within 10 minutes puts you back in (at the back of the queue). Games with strangers have no chat (reactions only) and are normal sessions
 otherwise (saved under Your sessions, rematches, scoreboard).
 The home page shows "N online · N in a game · N looking for a match", counted per browser (a
 random id, so several tabs count once); "in a game" means playing someone online.
@@ -324,6 +326,17 @@ Server: one Lobby Durable Object for the site (worker/lobby.js) holds a hibernat
 from every open page (status, search); it creates the session for a pair (Session.create with
 `matched`, then seatGuest) and sends each their seat. The rules are pure functions in
 shared/matchmaking.js.
+
+**Turn notifications** (the installed app only: iPhone from iOS 16.4 and Android; never offered
+in a browser tab): in a game without a turn timer, when the game starts waiting on you (your
+roll, a double to answer, a resignation offer, the other player rolled for the start) and no page
+of yours is showing, your devices get a notification ("Your turn vs. Bob" / "Bob doubled to 4:
+take or drop?"); tapping it opens the game. One per game at a time (it replaces the last). Asked
+once per device, the first time you're in an untimed game in the app; an on/off switch in
+Settings (in the app). Web Push done in the Worker with WebCrypto (worker/webpush.js: VAPID and
+aes128gcm, checked against RFC 8291's example); the site's VAPID key pair is made once and kept by
+the Lobby Durable Object, so there's nothing to configure. Each Session keeps its players'
+subscriptions (sent on connecting) and whether their page is showing ('visible' messages).
 
 ## Build phases
 

@@ -2,6 +2,7 @@
 // 'hello' with the saved token each time, so the server resends the full state. See
 // shared/protocol.js for the messages.
 import { savedSession, savedName } from './store.js';
+import { pushSubscription } from './notify.js';
 
 const PING_MS = 25_000;
 
@@ -41,6 +42,9 @@ export function connect(code, { onMessage, onStatus }) {
           type: 'hello',
           token: savedSession(code)?.token ?? null,
           name: savedName() || null,
+          // For turn notifications: whether the page is showing, and this device's subscription.
+          visible: document.visibilityState === 'visible',
+          push: pushSubscription(),
         }),
       );
       pinger = setInterval(() => ws.readyState === 1 && ws.send('ping'), PING_MS);

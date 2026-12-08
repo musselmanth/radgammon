@@ -3,8 +3,10 @@
  * sides use to shape what goes over the WebSocket. Pure functions, no I/O.
  *
  * Client -> server (JSON):
- *   { type: 'hello', token, name }        reconnect with a saved token (null when you have none);
- *                                         the browser's current name renames the seat if changed
+ *   { type: 'hello', token, name,         reconnect with a saved token (null when you have none);
+ *     visible, push }                     the browser's current name renames the seat if changed;
+ *                                         visible: the page is showing; push: this device's push
+ *                                         subscription for turn notifications (or null)
  *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to;
  *                                         claiming a filled seat with a name renames it)
  *   { type: 'action', action, seq }       a game action (see shared/game.js apply()); seq is echoed
@@ -15,6 +17,8 @@
  *                                         agree to pause and to resume; see worker/sessionState.js)
  *   { type: 'chat', text }                a chat message
  *   { type: 'react', emoji }              one of REACTIONS
+ *   { type: 'visible', visible }          the page was shown / hidden (hidden: turn notifications)
+ *   { type: 'push', subscription }        turn notifications were turned on on this device
  *   'ping'                                answered with 'pong' (keeps the connection alive)
  *
  * Server -> client (JSON):

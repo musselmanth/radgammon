@@ -2,6 +2,8 @@
 // network first (falling back to the last copy when offline); the built files, sounds, icons and
 // fonts come from the cache first, filled as they're used (also the computer player's networks, so
 // it plays offline). The multiplayer API is never cached.
+// It also shows turn notifications (Web Push from the server, see src/notify.js) and opens the game
+// when one is tapped.
 const CACHE = 'radgammon-v3'; // bump to refresh cached files (e.g. new icons)
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 
@@ -50,4 +52,42 @@ self.addEventListener('fetch', (e) => {
     url.origin === location.origin &&
     /^\/(assets|sounds|ai)\/|\.(png|svg|ico|webmanifest)$/.test(url.pathname);
   if (fonts || ours) e.respondWith(cacheFirst(req));
+});
+
+// A turn notification from the server: { title, body, url, tag }. One per game (the tag), replaced
+// by the next.
+self.addEventListener('push', (e) => {
+  let data = {};
+  try {
+    data = e.data?.json() ?? {};
+  } catch {
+    // not ours
+  }
+  e.waitUntil(
+    self.registration.showNotification(data.title || 'Radgammon', {
+      body: data.body || 'It’s your turn',
+      icon: '/icon-192.png',
+      badge: '/favicon-48.png',
+      tag: data.tag,
+      renotify: true,
+      data: { url: data.url || '/' },
+    }),
+  );
+});
+
+// Tapped: open the game (in the app's window if it's open, else a new one).
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || '/', self.location.origin).href;
+  e.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (win) {
+        await win.focus();
+        return win.navigate(url).catch(() => self.clients.openWindow(url));
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
 });

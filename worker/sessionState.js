@@ -182,6 +182,31 @@ export function clockOn(g) {
   return g.turn;
 }
 
+/**
+ * Who the session is waiting on for a decision, for turn notifications: the seat, or null (no
+ * game, between games, paused, ended, the opening roll before anyone has rolled, or a turn the
+ * game is ending by itself).
+ */
+export function waitingOn(s) {
+  const g = s?.game;
+  if (!g || s.ended || s.pause?.paused || autoDone(g)) return null;
+  return clockOn(g);
+}
+
+/**
+ * The turn notification for `seat` when the session has just started waiting on them (see
+ * waitingOn), or null: { title, body } in words, e.g. "Your turn vs. Bob" / "Bob doubled to 4".
+ */
+export function turnNotice(s, seat) {
+  const g = s.game;
+  const them = s.seats[other(seat)]?.name ?? 'Your opponent';
+  const title = `Your turn vs. ${them}`;
+  if (g.resign) return { title, body: `${them} offers to resign` };
+  if (g.phase === 'doubled') return { title, body: `${them} doubled to ${g.cube.value * 2}: take or drop?` };
+  if (g.phase === 'opening') return { title, body: `${them} rolled for the start: your roll` };
+  return { title, body: 'Your roll' };
+}
+
 /** A key describing what the game is waiting on; the timer restarts whenever it changes. */
 function clockKey(g) {
   if (!g || g.phase === 'over') return null;

@@ -14,10 +14,12 @@
  *                        { type: 'matched', code, token, seat, opponent, options }
  *                        { type: 'error', message }
  * Each socket's attachment (kept through hibernation): { id, status, seek, name, since }.
+ * It also keeps the site's VAPID key pair for Web Push (vapidKeys; webpush.js).
  */
 import { DurableObject } from 'cloudflare:workers';
 import { cleanSeek, findPartner, agreedOptions, presenceCounts } from '../shared/matchmaking.js';
 import { cleanName, randomCode } from '../shared/protocol.js';
+import { makeVapidKeys } from './webpush.js';
 
 const STATUSES = ['home', 'playing', 'computer', 'waiting'];
 const COUNTS_DELAY = 400; // ms: changes arriving together send one update
@@ -35,6 +37,16 @@ export class Lobby extends DurableObject {
     super(ctx, env);
     this.countsTimer = null;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  /** RPC: the site's VAPID key pair for Web Push, made the first time it's asked for. */
+  async vapidKeys() {
+    let keys = await this.ctx.storage.get('vapid');
+    if (!keys) {
+      keys = await makeVapidKeys();
+      await this.ctx.storage.put('vapid', keys);
+    }
+    return keys;
   }
 
   /** A page connecting. */

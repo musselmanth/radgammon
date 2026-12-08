@@ -6,7 +6,7 @@
 import { connect } from './net.js';
 import { connectLocal } from './local.js';
 import { saveSession, forgetSession, savedName, saveName, pref, setPref } from './store.js';
-import { h, icon, popover, sheet } from './dom.js';
+import { h, icon, popover, sheet, ask } from './dom.js';
 import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
@@ -31,6 +31,7 @@ import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
 import { apply, newGame, canDouble, canConfirm, canUndo, legalNext } from '../shared/game.js';
 import { pipCount } from '../shared/rules.js';
 import { seekChip } from './lobby.js';
+import { canNotify, shouldAsk, asked, enableNotify, onSubscribe } from './notify.js';
 
 const KINDS = { single: 'Single game', gammon: 'Gammon', backgammon: 'Backgammon' };
 
@@ -253,6 +254,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         drawer.setChat(msg.chat);
         // No chat with strangers (the lobby paired you): the reactions only.
         drawer.allowChat(!local && !msg.state.matched);
+        offerNotifications(msg.state);
         // The game log so far, from the server (it keeps the history across reloads).
         drawer.clearLog();
         turnMoves = [[], []];
@@ -1148,6 +1150,29 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     }
   }
 
+  // ---- Turn notifications (the installed app, games without a timer; notify.js) ----
+  // The server notifies a player whose page isn't showing, so it's told when that changes.
+  const seated = () => !local && state?.you !== null && state?.you !== undefined && !state.ended;
+  const onVisible = () =>
+    seated() && conn.send({ type: 'visible', visible: document.visibilityState === 'visible' });
+  document.addEventListener('visibilitychange', onVisible);
+  // Turned on (here or in Settings): this game gets the subscription straight away.
+  const stopSubscribe = onSubscribe((sub) => seated() && conn.send({ type: 'push', subscription: sub }));
+
+  /** Once per device, in the app, in a game without a timer: offer to turn notifications on. */
+  let offered = false;
+  async function offerNotifications(st) {
+    if (local || offered || st.ended || st.options.timer || !canNotify() || !shouldAsk()) return;
+    offered = true;
+    const yes = await ask(
+      'Get notified when it’s your turn?',
+      'With no turn timer, games can take a while. Get a notification when it’s your turn, so you don’t have to keep the app open. You can change this in Settings.',
+      { ok: 'Turn on' },
+    );
+    asked();
+    if (yes) enableNotify();
+  }
+
   // Settings changed (here, or synced from another device): redraw with them.
   const resettle = () => state && show();
   window.addEventListener('radgammon:settings', resettle);
@@ -1157,6 +1182,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     close() {
       window.removeEventListener('radgammon:settings', resettle);
       window.removeEventListener('radgammon:synced', resettle);
+      document.removeEventListener('visibilitychange', onVisible);
+      stopSubscribe();
       clearInterval(tickTimer);
       clearTimeout(slow);
       moments.close();

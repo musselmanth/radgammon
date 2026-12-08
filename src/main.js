@@ -518,6 +518,30 @@ function findScreen() {
     h(
       'div',
       { class: 'actions' },
+      h('button', { type: 'button', class: 'bigbtn', onclick: () => findSheet() }, 'Change what you’d play'),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'bigbtn',
+          onclick: () => {
+            cancelSeek();
+            go('/');
+          },
+        },
+        'Stop looking',
+      ),
+    ),
+    // Meanwhile: the computer, without giving up your place.
+    h(
+      'section',
+      { class: 'meanwhile' },
+      h('h2', {}, 'While you wait'),
+      h(
+        'p',
+        { class: 'note' },
+        'You keep looking while you play. When an opponent is found you’re taken to that game, and your game against the computer is saved for later.',
+      ),
       h(
         'button',
         {
@@ -530,30 +554,19 @@ function findScreen() {
             else computerSheet(n);
           },
         },
-        local
-          ? `Continue vs. ${local.session.seats[1].name}, ${local.session.series.points[0]}–${local.session.series.points[1]}`
-          : 'Play the computer while you wait',
+        h(
+          'span',
+          { class: 'bigtxt' },
+          h('b', {}, local ? 'Continue vs. the computer' : 'Play the computer'),
+          h(
+            'small',
+            {},
+            local
+              ? `${local.session.series.points[0]}–${local.session.series.points[1]} vs. ${botLevelName(local)} · still looking`
+              : 'Still looking for an opponent meanwhile',
+          ),
+        ),
       ),
-      h('button', { type: 'button', class: 'bigbtn', onclick: () => findSheet() }, 'Change what you’d play'),
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'bigbtn',
-          onclick: () => {
-            cancelSeek();
-            go('/');
-          },
-        },
-        'Cancel',
-      ),
-    ),
-    h(
-      'p',
-      { class: 'note storage-note' },
-      local
-        ? "Keep playing the computer meanwhile: when a match is found you're taken to it, and the computer game is saved for later."
-        : "Play the computer meanwhile: when a match is found you're taken to it, and the computer game is saved for later.",
     ),
   );
   draw();
