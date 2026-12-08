@@ -2061,6 +2061,57 @@ button.primary.danger {
     opacity: 0;
   }
 }
+/* A message over the middle of the board (fx.banner): no moves, a tie. */
+.fx-banner {
+  position: fixed;
+  z-index: 46;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 26px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(18, 12, 44, 0.92);
+  box-shadow:
+    0 8px 30px rgba(0, 0, 0, 0.5),
+    0 0 24px color-mix(in srgb, var(--yellow) 25%, transparent);
+  text-align: center;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: fx-banner 2.2s ease forwards;
+}
+.fx-banner b {
+  font-family: var(--num);
+  font-size: 26px;
+  letter-spacing: 0.03em;
+  color: var(--yellow);
+}
+.fx-banner span {
+  font-size: 15px;
+  color: #fff;
+}
+@keyframes fx-banner {
+  0% {
+    transform: translate(-50%, -50%) scale(0.7);
+    opacity: 0;
+  }
+  10% {
+    transform: translate(-50%, -50%) scale(1.05);
+    opacity: 1;
+  }
+  16% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
 .fx-shake {
   animation: fx-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }

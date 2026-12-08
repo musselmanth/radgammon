@@ -184,7 +184,11 @@ This file records what was decided and why, and tracks the build phases. Update 
   choose from there. Both screens show them one by one after the dice land, a bit quicker than
   hand moves (350 ms each). Forced moves can't be undone; Undo takes back your own last move and
   any forced moves after it. A turn that was all forced ends by itself once it has been shown
-  (then 1 s); if your move left the rest forced, auto-confirm (when on) ends it.
+  (then 1 s): Confirm stays dark and the status says "Your moves were forced"; if your move left
+  the rest forced, auto-confirm (when on) ends it.
+- **Easy-to-miss moments get a message over the middle of the board** (fx.banner, ~2 s): a roll
+  with no move ("No moves · You can't play 6-5", once the dice land), being shut out, and a tied
+  opening roll ("Tie! · You both rolled 4: roll again").
 - **Shut out**: when a turn ends and the next player couldn't move with any roll (on the bar against
   a closed board: no die value 1-6 has a legal move), their turn is skipped without a roll and play
   comes straight back ("Dave is shut out: turn skipped" in the log). Not when both are shut out.

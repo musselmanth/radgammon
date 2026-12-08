@@ -233,6 +233,34 @@ export function word(text, x, y, { color: c = color('--yellow'), size = 34, life
   document.body.append(el);
 }
 
+/**
+ * A message card popping up over the middle of `el` (the board) for a moment, then fading: "No
+ * moves" / "You can't play 6-5". Plain and readable, unlike word(); a new one replaces the last.
+ */
+export function banner(el, title, text = '', { life = 2.2, delay = 0 } = {}) {
+  setTimeout(() => {
+    if (!el?.isConnected) return;
+    document.querySelector('.fx-banner')?.remove();
+    const card = document.createElement('div');
+    card.className = 'fx-banner';
+    card.setAttribute('role', 'status');
+    const b = document.createElement('b');
+    b.textContent = title;
+    card.append(b);
+    if (text) {
+      const small = document.createElement('span');
+      small.textContent = text;
+      card.append(small);
+    }
+    const [x, y] = centre(el);
+    card.style.left = `${x}px`;
+    card.style.top = `${y}px`;
+    card.style.animationDuration = `${life}s`;
+    card.addEventListener('animationend', () => card.remove());
+    document.body.append(card);
+  }, delay);
+}
+
 /** Shake an element (the board) for a moment; `strength` in px. */
 export function shake(el, strength = 6) {
   if (!el || reduced()) return;

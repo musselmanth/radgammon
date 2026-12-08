@@ -11,6 +11,7 @@ import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
 import { createMoments } from './moments.js';
+import { banner } from './fx.js';
 import * as sound from './sound.js';
 import { keepAwake, installWay } from './pwa.js';
 import { fullscreenButton } from './fullscreen.js';
@@ -450,6 +451,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       logEvent(e);
       eventSound(e, msg.events);
       moments.event(e, msg.events);
+      notice(e);
     }
     // Your move left the rest forced, and the game has played it: with auto-confirm on, end the
     // turn. (A turn that was all forced ends by itself on the server.)
@@ -498,6 +500,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       logEvent(e);
       eventSound(e, msg.events);
       moments.event(e, msg.events);
+      notice(e);
       await new Promise((r) => setTimeout(r, ms));
       return gen === generation;
     };
@@ -593,7 +596,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
           (g.phase === 'start' && g.turn === me && !g.resign)),
       canDouble: live && canDouble(g, me),
       canUndo: live && canUndo(g), // forced moves aren't the player's to take back
-      canConfirm: live && canConfirm(g),
+      canConfirm: live && canConfirm(g) && !playedForThem(g), // a turn played for you ends by itself
       singleTap: pref('singleTap', false), // tap a checker to move it by the chosen die
       rolled,
       overlay: overlay(),
@@ -601,6 +604,42 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
 
     if (resignSheet && (!game || game.phase === 'over' || game.resign)) resignSheet.close();
     startClock();
+  }
+
+  /**
+   * A turn the game played by itself, so it ends by itself: rolled with no move, or every move
+   * forced. There's nothing to confirm (the button stays dark).
+   */
+  const playedForThem = (g) =>
+    g?.phase === 'moving' &&
+    canConfirm(g) &&
+    (g.auto ?? []).length === g.played.length &&
+    (g.auto ?? []).every(Boolean);
+
+  /** A message over the board for what's easy to miss: no moves after a roll, a tied opening roll. */
+  function notice(e) {
+    const g = game;
+    const el = board.el;
+    const who = (p) => (p === state.you ? 'You' : name(p));
+    if (e.type === 'opening-tie') {
+      const v = g?.openingTie?.[0];
+      banner(el, 'Tie!', v ? `You both rolled ${v}: roll again` : 'Roll again', { delay: 900 });
+    } else if (
+      e.type === 'roll' &&
+      g?.phase === 'moving' &&
+      g.turn === e.player &&
+      !g.played.length &&
+      !legalNext(g).length
+    ) {
+      // After the dice land.
+      banner(el, 'No moves', `${who(e.player)} can't play ${g.dice.join('-')}`, { delay: 1000 });
+    } else if (e.type === 'skip') {
+      banner(
+        el,
+        'No moves',
+        `${who(e.player)} ${e.player === state.you ? 'are' : 'is'} shut out: turn skipped`,
+      );
+    }
   }
 
   /** The line under the players saying what's happening. */
@@ -632,6 +671,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     else if (g.phase === 'doubled') s = `${you(g.turn)} doubled to ${g.cube.value * 2}`;
     else if (g.phase === 'start') s = g.turn === me ? 'Your roll' : `${name(g.turn)} to roll`;
     else if (!g.played.length && !legalNext(g).length) s = `${you(g.turn)} can't move`;
+    else if (playedForThem(g))
+      s = g.turn === me ? 'Your moves were forced' : `${name(g.turn)}'s moves were forced`;
     else s = g.turn === me ? 'Your move' : `${name(g.turn)} is moving`;
     return [s, ...extra].join(' · ');
   }
