@@ -3,6 +3,9 @@
 // stores it and sends it on connecting) and runs whichever tab is showing: the newest line at
 // the top in bold, sliding in as it happens, older lines fading out further down. Both lists
 // scroll with a slim custom bar (scrollbox.js). Reactions pop next to the player's name instead.
+// On a phone in landscape the keyboard covers the chat box, so while typing the panel floats in a
+// bar just above the keyboard (the box and the last few messages), placed with the VisualViewport
+// API; a placeholder keeps its spot in the layout.
 import { h } from './dom.js';
 import { scrollbox } from './scrollbox.js';
 import { CHAT_MAX } from '../shared/protocol.js';
@@ -31,7 +34,9 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
       },
     },
     input,
-    h('button', { class: 'primary' }, 'Send'),
+    // Tapping Send mustn't take the focus from the box (that would close the keyboard and drop the
+    // floating bar before the tap lands).
+    h('button', { class: 'primary', onpointerdown: (e) => typing && e.preventDefault() }, 'Send'),
   );
   const badge = h('span', { class: 'badge-count', hidden: true });
   const tabs = {
@@ -64,6 +69,45 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     } else logList.scrollTop = 0;
   }
 
+  // ---- Typing on a phone in landscape: the panel floats above the keyboard ----
+  const PHONE_LANDSCAPE = '(orientation: landscape) and (max-height: 560px) and (pointer: coarse)';
+  let typing = false;
+  const spot = h('div', { class: 'chatspot', 'aria-hidden': 'true' }); // keeps its place meanwhile
+  const vv = window.visualViewport;
+
+  /** Put the floating panel at the bottom of what's visible: just above the keyboard. */
+  function place() {
+    if (!typing || !vv) return;
+    // Room for the newest few messages over the box, whatever the keyboard leaves.
+    el.style.setProperty('--room', `${Math.max(0, Math.min(170, vv.height - form.offsetHeight - 30))}px`);
+    el.style.top = `${vv.offsetTop + vv.height - el.offsetHeight - 6}px`;
+    chatDown();
+  }
+  function startTyping() {
+    if (typing || !vv || !matchMedia(PHONE_LANDSCAPE).matches) return;
+    typing = true;
+    const r = el.getBoundingClientRect();
+    spot.style.gridArea = getComputedStyle(el).gridArea;
+    spot.style.height = `${r.height}px`;
+    el.before(spot);
+    el.classList.add('typing');
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+    place();
+  }
+  function stopTyping() {
+    if (!typing) return;
+    typing = false;
+    vv.removeEventListener('resize', place);
+    vv.removeEventListener('scroll', place);
+    el.classList.remove('typing');
+    el.style.top = '';
+    spot.remove();
+    chatDown();
+  }
+  input.addEventListener('focus', startTyping);
+  input.addEventListener('blur', stopTyping);
+
   /** One chat line. */
   const line = (m) =>
     h(
@@ -87,6 +131,7 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
     /** Add a new chat message (counted as unread while the log tab is showing). */
     addChat(m) {
       chatList.append(line(m));
+      if (typing) place();
       if (tab !== 'chat' && m.seat !== mySeat()) {
         unread++;
         badge.textContent = unread > 9 ? '9+' : String(unread);

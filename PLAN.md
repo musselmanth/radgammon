@@ -249,6 +249,11 @@ order the dice were rolled in; a hitting move's badge is pink.
 **Chat sizes**: the chat and game log use small text (12px messages, 11.5px log, 13px tabs, input
 and Send). The chat input is under 16px, so the game screen adds maximum-scale=1 to the viewport
 while it's open (iPhones would otherwise zoom in when it's tapped).
+**Typing in landscape on a phone**: the keyboard would cover the chat box, so while it's focused
+the chat panel floats in a bar just above the keyboard (the box and the newest messages that fit;
+placed with the VisualViewport API, works on iPhone and Android), and goes back when you tap away.
+Send keeps the keyboard up for the next message. We don't lock the screen to landscape (iPhones
+can't; skipped on Android too).
 
 **Game log and names**: the game log is always visible above the chat (no tabs): newest line at the
 top in bold, sliding in; older lines fade out further down; scrollable with no scrollbar. Player
