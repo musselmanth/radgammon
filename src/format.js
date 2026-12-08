@@ -1,9 +1,9 @@
 // The game format, as chosen when hosting a game, playing the computer and proposing a rematch
 // (formatForm), and in words (formatText, formatLabel). Formats: a single game (a match to 1, no
-// cube), a match, a points tally, or play money (pretend dollars: nothing real is won or lost,
-// and nothing carries over to another session). Matches and tallies can have the doubling cube
-// turned off; play money always has it, with the Jacoby and beaver rules as options. Each rule has
-// an ⓘ that explains it.
+// cube), a match, a points tally, or a money game (virtual dollars, only for the session: one quiet
+// line says so when it's chosen, nothing more). Matches and tallies can have the doubling cube
+// turned off; money games always have it, with the Jacoby and beaver rules as options. Each rule
+// has an ⓘ that explains it.
 import { h } from './dom.js';
 import { MATCH_LENGTHS, DEFAULT_MATCH, dollars } from '../shared/series.js';
 import { TIMER_OPTIONS, STAKES, BANKROLL_POINTS, MONEY_DEFAULT } from '../shared/protocol.js';
@@ -18,18 +18,14 @@ const INFO = {
     "When you're doubled and think you're actually the favourite, you can beaver: take, and redouble straight away while keeping the cube. The game is then played for four times the stakes.",
 };
 
-/** The note that goes with play money, wherever it's chosen. */
-export const PLAY_MONEY_NOTE =
-  "Play money is pretend: nothing real is bet, won or paid. You both start each session with the same amount, and it doesn't carry over to other games.";
-
 /** A turn timer in words: "No timer", "30 s", "1 min". */
 export const timerText = (t) => (!t ? 'No timer' : t < 60 ? `${t} s` : `${t / 60} min`);
 
 const isSingle = (o) => o.mode === 'match' && o.matchLength === 1;
 
-/** The format's name: "a single game", "a match to 7", "a points tally", "play money ($10 a point, $500 each)". */
+/** The format's name: "a single game", "a match to 7", "a points tally", "a money game ($10 a point, $500 each)". */
 export function formatName(o) {
-  if (o.mode === 'money') return `play money (${dollars(o.stake)} a point, ${dollars(o.bankroll)} each)`;
+  if (o.mode === 'money') return `a money game (${dollars(o.stake)} a point, ${dollars(o.bankroll)} each)`;
   if (isSingle(o)) return 'a single game';
   return o.mode === 'match' ? `a match to ${o.matchLength}` : 'a points tally';
 }
@@ -47,10 +43,10 @@ export function formatText(o) {
   return parts.join(', ');
 }
 
-/** A short label for the status line: "Single game", "Match to 7", "Play money · $10 a point", or null. */
+/** A short label for the status line: "Single game", "Match to 7", "$10 a point", or null. */
 export function formatLabel(o) {
   if (!o) return null;
-  if (o.mode === 'money') return `Play money · ${dollars(o.stake)} a point`;
+  if (o.mode === 'money') return `${dollars(o.stake)} a point`;
   if (isSingle(o)) return 'Single game';
   if (o.mode === 'match') return `Match to ${o.matchLength}`;
   return null;
@@ -109,7 +105,7 @@ export function formatForm(o = {}, { timer: withTimer = true } = {}) {
       ['single', 'Single game'],
       ['match', 'Match'],
       ['tally', 'Points tally'],
-      ['money', 'Play money'],
+      ['money', 'Money game'],
     ],
     isSingle(o) ? 'single' : (o.mode ?? 'tally'),
   );
@@ -153,9 +149,9 @@ export function formatForm(o = {}, { timer: withTimer = true } = {}) {
   const moneyRows = h(
     'div',
     { class: 'fmt-group' },
-    h('p', { class: 'note playmoney' }, PLAY_MONEY_NOTE),
     h('label', {}, 'Stakes ', stake),
     h('label', {}, 'Each starts with ', bankroll),
+    h('p', { class: 'note virtual' }, 'Virtual money — nothing real is won or lost.'),
     jacoby.row,
     beaver.row,
   );

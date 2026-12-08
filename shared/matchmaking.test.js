@@ -32,7 +32,7 @@ describe('matchmaking', () => {
       cube: true,
       timer: 0,
     });
-    // Play money beats even a points tally; it's always the one table.
+    // A money game beats even a points tally; it's always the one table.
     expect(
       agreedOptions(
         { formats: ['money', 'tally'], timers: [0] },
@@ -54,7 +54,7 @@ describe('matchmaking', () => {
       crawford: false,
     });
     expect(seekText({ formats: ['money', 1, 5, 7], timers: [0] })).toBe(
-      'play money or a single game or a match to 5 or 7 · no timer',
+      'a money game or a single game or a match to 5 or 7 · no timer',
     );
   });
 

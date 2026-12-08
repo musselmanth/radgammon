@@ -249,7 +249,7 @@ const jacobyOn = (g) => !!g.jacoby && g.cube.value === 1;
  * How to score result chances for game g: by the chance of winning alone when gammons don't count
  * (any win decides the match either way: both players need no more than the cube's worth; or
  * Jacoby with the cube in the middle), else by equity. `need` = [points p still needs, points the
- * opponent needs], or null in a points tally or play money.
+ * opponent needs], or null in a points tally or a money game.
  */
 function scorer(need, g) {
   const cube = g.cube.value;

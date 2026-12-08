@@ -581,7 +581,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       c.score.dataset.value = String(now);
       c.score.title =
         series.mode === 'money'
-          ? 'Play money left (pretend)'
+          ? 'Bankroll'
           : series.mode === 'match'
             ? formatLabel(state.options)
             : 'Points';
@@ -748,7 +748,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       );
     }
     const v = g.cube.value;
-    /** Points in words, or play money: "2 points", "$20". */
+    /** Points in words, or money in a money game: "2 points", "$20". */
     const amount = (pts) =>
       state.series.mode === 'money' ? dollars(pts * state.series.stake) : `${pts} point${pts > 1 ? 's' : ''}`;
     if (g.phase === 'doubled') {
@@ -852,8 +852,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
         ? null
         : money
           ? mw === me
-            ? `You've won all ${name(1 - me)}'s play money!`
-            : `${name(mw)} has won all your play money!`
+            ? `You cleaned out ${name(1 - me)}!`
+            : `${name(mw)} cleaned you out!`
           : `${mw === me ? 'You win' : `${name(mw)} wins`} the match ${lastMatch.score[mw]}–${lastMatch.score[1 - mw]}!`;
     const won$ = money ? (series.history.at(-1)?.amount ?? r.points * series.stake) : null;
     const prompt = nextStep(mw !== null);

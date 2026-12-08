@@ -133,7 +133,7 @@ describe('doubling cube', () => {
     expect(canDouble(g, 1)).toBe(false);
     expect(() => apply(g, 1, { type: 'double' })).toThrow(RuleError);
   });
-  it("stops at the game's limit (play money: what the poorer player has)", () => {
+  it("stops at the game's limit (money games: what the poorer player has)", () => {
     const g = startOfTurn({ maxCube: 4 });
     g.cube = { value: 2, owner: 1 };
     expect(canDouble(g, 1)).toBe(true); // to 4
@@ -283,7 +283,7 @@ describe('series', () => {
     for (const w of [0, 1, 1, 1]) s = recordGame(s, { winner: w, kind: 'single', cube: 1, points: 1 }).series;
     expect(streak(s)).toEqual({ player: 1, count: 3 });
   });
-  it('play money: the loser pays points x stake, never more than they have', () => {
+  it('money game: the loser pays points x stake, never more than they have', () => {
     let s = newSeries({ mode: 'money', stake: 10, bankroll: 200 });
     expect(scoreText(s, 0)).toBe('$200');
     expect(cubeLimit(s)).toBe(32); // 32 x $10 covers $200

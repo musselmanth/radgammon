@@ -171,7 +171,7 @@ describe('computer opponent', () => {
     expect(pointsNeeded({ mode: 'tally' }, 0)).toBe(null);
   }, 60_000);
 
-  it('plays play money until someone is out of it', async () => {
+  it('plays a money game until someone is cleaned out', async () => {
     const options = { mode: 'money', stake: 5, bankroll: 100, jacoby: true, beaver: true };
     const s = await playSession(options, ['easy', 'medium'], 5);
     expect(s.series.matches.length).toBe(1);

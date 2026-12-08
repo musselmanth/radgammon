@@ -25,28 +25,30 @@ This file records what was decided and why, and tracks the build phases. Update 
   drop; drop = doubler wins the current value; max 64.
 - Scoring: single 1, gammon 2, backgammon 3, times the cube. Resign at 1/2/3 times the cube, the
   opponent accepts or rejects.
-- Jacoby rule and beavers only in play money (options, below). Not included: raccoons,
+- Jacoby rule and beavers only in money games (options, below). Not included: raccoons,
   automatic doubles.
 
 **Game setup options** (chosen when creating a session)
 
 - Scoring mode: **Single game**, **Match to N** (3, 5, 7, 9, 11, 13, 15, 17, 19, 21 or 25; 7 by
   default, the usual club and online length; the long ones are tournament lengths, where the cube
-  matters most), **Points tally** (open-ended running total) or **Play money**. One form for
+  matters most), **Points tally** (open-ended running total) or **Money game**. One form for
   hosting, playing the computer and the rematch (src/format.js); the computer sheet remembers the
   last format.
 - **Doubling cube** on/off for matches and points tallies (default on, ⓘ). Off hides Crawford. A
   single game (a match to 1) never has a cube: one game decides it, so doubling changes nothing
-  (decided 2026-12-08). Play money always has it.
-- **Play money** (decided 2026-12-08): both players start the session with the same pretend
+  (decided 2026-12-08). Money games always have it.
+- **Money game** (decided 2026-12-08): both players start the session with the same virtual
   bankroll; each game moves its points x the stake from loser to winner, never more than the loser
   has left. Stakes $1/$5/$10/$25/$100 a point; each starts with 20, 50 or 100 points' worth
   ($500 at $10 a point by default). When someone runs out, the other has won all their money
-  (counted like a match: "Cleaned out" on the scoreboard), and the rematch starts both afresh. The
+  ("You cleaned out Bob!"; counted like a match: "Cleaned out" on the scoreboard), and the rematch starts both afresh. The
   cube stops at the value that already puts all the poorer player's money on the line (nobody can
   lose more than they have, so doubling further would change nothing). There's no balance outside
-  a session, ever. Shown as dollars with "Play money" in the format, a dashed yellow note when
-  choosing it ("Play money is pretend: nothing real is bet, won or paid…") and on the scoreboard.
+  a session, ever. Called "Money game" (backgammon's own term), not "play money": it should feel
+  like the real thing. Saying it's not real money is kept to one quiet line under the stakes when
+  choosing it ("Virtual money — nothing real is won or lost.") and in the matchmaking sheet's note;
+  nowhere else (decided 2026-12-08).
   Options, each with an ⓘ: **Jacoby rule** (default on: gammons count only once the cube has
   been turned) and **Beavers** (default on: a player who's doubled may take and redouble at once
   to 4x, keeping the cube; the card shows Take / Beaver / Drop). The computer beavers when it's
@@ -360,12 +362,12 @@ accepts a resignation that gives it everything it could still win (a single once
 checker off; a gammon once a backgammon is impossible), whatever its level.
 
 **Playing someone online** (matchmaking with strangers): Find an opponent on the home page
-opens a sheet of chips: tick every format (play money, points tally, single game, match lengths)
+opens a sheet of chips: tick every format (money game, points tally, single game, match lengths)
 and every turn timer you'd play (remembered). Two players pair only if they share at least one
-format and one timer; their game uses the longest they share (play money counts as longer than a
+format and one timer; their game uses the longest they share (a money game counts as longer than a
 points tally, which is longer than any match; no timer as longer than any timer). Few choices,
 so players aren't split into small groups: the cube is always on (Crawford on), except in a single
-game, and play money is one table: $10 a point, $500 each, Jacoby and beavers. Among those who fit, whoever has waited longest is paired
+game, and the money game is one table: $10 a point, $500 each, Jacoby and beavers. Among those who fit, whoever has waited longest is paired
 first, and becomes the host (seat 0). The waiting page (/find) shows what you asked for, how long
 you've waited and the online counts, with Change what you'd play and Stop looking, then a "While
 you wait" box saying you keep looking while you play, with Play the computer (or Continue). While looking, the home page shows a bar at the bottom ("Looking

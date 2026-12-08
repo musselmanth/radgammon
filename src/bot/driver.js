@@ -7,7 +7,7 @@ import { nextMoves, isCompletePlay, sameMove } from '../../shared/rules.js';
 
 /**
  * The points each side still needs in a match, from `seat`'s side: [mine, theirs]; null in a
- * points tally or play money (money play).
+ * points tally or a money game.
  */
 export function pointsNeeded(series, seat) {
   if (series.mode !== 'match') return null;

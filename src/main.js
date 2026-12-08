@@ -21,7 +21,7 @@ import { pref, setPref } from './store.js';
 import { parseCode, cleanName, TIMER_OPTIONS } from '../shared/protocol.js';
 import { DEFAULT_MATCH, dollars, scoreText } from '../shared/series.js';
 import { FORMATS, MONEY_TABLE } from '../shared/matchmaking.js';
-import { formatForm, formatText, timerText, PLAY_MONEY_NOTE } from './format.js';
+import { formatForm, formatText, timerText } from './format.js';
 import {
   startLobby,
   setStatus,
@@ -337,7 +337,7 @@ function computerSheet(name) {
 /** A format to tick when looking for an opponent, in words. */
 const seekFormatText = (f) =>
   f === 'money'
-    ? `Play money (${dollars(MONEY_TABLE.stake)} a point)`
+    ? `Money game (${dollars(MONEY_TABLE.stake)} a point)`
     : f === 'tally'
       ? 'Points tally'
       : f === 1
@@ -401,7 +401,7 @@ function findSheet() {
     h(
       'p',
       { class: 'note' },
-      `Play money: ${dollars(MONEY_TABLE.bankroll)} each, with the Jacoby rule and beavers. ${PLAY_MONEY_NOTE}`,
+      `Money game: ${dollars(MONEY_TABLE.bankroll)} each, Jacoby rule and beavers. Virtual money — nothing real is won or lost.`,
     ),
     h('h3', {}, 'Turn timer'),
     chips('timers', TIMER_OPTIONS, 'Turn timers', timerText),

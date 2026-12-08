@@ -1,12 +1,12 @@
 /*
  * Matchmaking with strangers: the rules, as pure functions (used by the Lobby Durable Object and
- * the home page). A player looking for a game ticks every format they'd play (play money, a points
+ * the home page). A player looking for a game ticks every format they'd play (a money game, a points
  * tally, a single game, match lengths) and every turn timer they'd accept. Two players pair only
  * if they share at least one of each; their game then uses the longest they have in common. "No
- * limit" counts as longest: play money (until someone's out of money) beats a points tally, which
+ * limit" counts as longest: a money game (until someone's out of money) beats a points tally, which
  * beats any match length, and no timer beats any timer.
  * Few choices on purpose, so players waiting aren't split into small groups: the cube is always on
- * (except in a single game, which never has one) and play money is one table (MONEY_TABLE).
+ * (except in a single game, which never has one) and the money game is one table (MONEY_TABLE).
  *
  * A seek: { formats: ['money' | 'tally' | match length, ...], timers: [seconds (0 = off), ...] }.
  */
@@ -14,7 +14,7 @@ import { MATCH_LENGTHS } from './series.js';
 import { TIMER_OPTIONS } from './protocol.js';
 
 export const FORMATS = ['money', 'tally', ...MATCH_LENGTHS];
-/** Play money with strangers: $10 a point, $500 each, with Jacoby and beavers. */
+/** The money game with strangers: $10 a point, $500 each, with Jacoby and beavers. */
 export const MONEY_TABLE = { stake: 10, bankroll: 500, jacoby: true, beaver: true };
 
 /** How long a format or timer is, for picking the longest: no limit is longest. */
@@ -82,7 +82,7 @@ export function presenceCounts(connections) {
 export function seekText(seek) {
   const matches = seek.formats.filter((f) => typeof f === 'number' && f > 1);
   const parts = [];
-  if (seek.formats.includes('money')) parts.push('play money');
+  if (seek.formats.includes('money')) parts.push('a money game');
   if (seek.formats.includes('tally')) parts.push('a points tally');
   if (seek.formats.includes(1)) parts.push('a single game');
   if (matches.length) parts.push(`a match to ${orList(matches)}`);

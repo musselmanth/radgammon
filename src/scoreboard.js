@@ -1,9 +1,9 @@
-// The scoreboard sheet: score (or play money left), games and matches won, streak, the list of
+// The scoreboard sheet: score (or bankroll in a money game), games and matches won, streak, the list of
 // past games, and dice statistics (to settle "the dice are rigged" arguments).
 import { h, sheet } from './dom.js';
 import { scrollbox } from './scrollbox.js';
 import { streak, dollars } from '../shared/series.js';
-import { formatLabel, PLAY_MONEY_NOTE } from './format.js';
+import { formatLabel } from './format.js';
 
 const KIND = {
   single: 'single',
@@ -46,7 +46,7 @@ export function openScoreboard(st) {
       'tbody',
       {},
       money
-        ? row('Play money', series.balance.map(dollars), 'big')
+        ? row('Bankroll', series.balance.map(dollars), 'big')
         : row(match ? formatLabel(st.options) : 'Points', series.points, 'big'),
       row('Games won', series.gamesWon),
       match ? row('Matches won', series.matchesWon) : null,
@@ -59,11 +59,10 @@ export function openScoreboard(st) {
   const notes = [
     s && s.count > 1 ? `${name(s.player)} has won ${s.count} in a row` : null,
     lastMatch && money
-      ? `Last time, ${name(lastMatch.winner)} won all ${name(1 - lastMatch.winner)}'s play money`
+      ? `Last time, ${name(lastMatch.winner)} cleaned out ${name(1 - lastMatch.winner)}`
       : lastMatch
         ? `Last match: ${name(lastMatch.winner)} won ${lastMatch.score[lastMatch.winner]}–${lastMatch.score[1 - lastMatch.winner]}`
         : null,
-    money ? `${dollars(series.stake)} a point. ${PLAY_MONEY_NOTE}` : null,
     series.nextIsCrawford || st.game?.crawford ? 'This is the Crawford game: no doubling.' : null,
   ].filter(Boolean);
 

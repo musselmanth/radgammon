@@ -1725,13 +1725,9 @@ body.gl3d .dcube.can {
   margin: 0 0 8px;
   font-size: 13px;
 }
-.formatform .playmoney {
-  margin: 4px 0;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px dashed color-mix(in srgb, var(--yellow) 55%, transparent);
-  color: var(--yellow);
-  font-size: 13px;
+.formatform .virtual {
+  margin: 0 0 6px;
+  font-size: 12px;
 }
 /* ---- Playing someone online (main.js, lobby.js) ---- */
 .home .online {

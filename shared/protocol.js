@@ -109,7 +109,7 @@ export function cleanChat(text) {
   return s || null;
 }
 
-// Play money (never real: nothing is paid, and every session starts afresh): what a point is worth,
+// Money games (virtual money: nothing real is paid, and every session starts afresh): what a point is worth,
 // and what each player starts with, in points (so $10 a point and 50 points is $500 each).
 export const STAKES = [1, 5, 10, 25, 100];
 export const BANKROLL_POINTS = [20, 50, 100];
@@ -120,7 +120,7 @@ export const MONEY_DEFAULT = { stake: 10, bankroll: 500 };
  *   { mode: 'tally' | 'match', matchLength, crawford, cube, timer }
  *   { mode: 'money', stake, bankroll, jacoby, beaver, cube: true, timer }
  * cube false: no doubling cube at all. A single game (a match to 1) never has one: one game decides
- * the match, so doubling would change nothing. Play money always has one; Jacoby (gammons count
+ * the match, so doubling would change nothing. Money games always have one; Jacoby (gammons count
  * only once the cube has been turned) and beavers (redoubling straight back when doubled) are
  * money-play rules.
  */

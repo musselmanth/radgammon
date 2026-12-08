@@ -46,7 +46,7 @@ export const rollDie = (rng) => 1 + Math.floor(rng() * 6);
 
 /**
  * A new game. `crawford` true turns the doubling cube off for this game (the Crawford game); `cube`
- * false means there's no cube at all. `maxCube`: the highest the cube may go (play money: see
+ * false means there's no cube at all. `maxCube`: the highest the cube may go (money games: see
  * series.js cubeLimit). `jacoby`: gammons and backgammons count as single games until the cube
  * has been turned. `beaver`: a player who is doubled may redouble straight away, keeping the cube.
  */

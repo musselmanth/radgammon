@@ -104,7 +104,7 @@ describe('protocol helpers', () => {
       crawford: false,
     });
     expect(cleanOptions({ mode: 'match', matchLength: 1 })).toMatchObject({ cube: false, crawford: false });
-    // Play money: always a cube; Jacoby and beavers on unless turned off; sensible amounts only.
+    // Money games: always a cube; Jacoby and beavers on unless turned off; sensible amounts only.
     expect(cleanOptions({ mode: 'money', stake: 5, bankroll: 250, beaver: false, cube: false })).toEqual({
       mode: 'money',
       matchLength: null,

@@ -4,7 +4,7 @@
  *   'match'  first to `matchLength` points wins the match, then a new match starts; with
  *            `crawford` on, the game right after someone reaches matchLength - 1 has no cube.
  *            A match to 1 is a single game.
- *   'money'  play money: both start with `bankroll` pretend dollars and each game moves its points
+ *   'money'  a money game: both start with `bankroll` virtual dollars and each game moves its points
  *            x `stake` from the loser to the winner (never more than the loser has left). When
  *            someone runs out, the other has won (counted like a match) and both start afresh.
  *            Nothing carries over to another session.
@@ -33,7 +33,7 @@ export function newSeries({
     matchLength: mode === 'match' ? matchLength : null,
     crawford: mode === 'match' && crawford,
     points: [0, 0], // points this match (match mode) or overall (tally and money)
-    ...(mode === 'money' ? { stake, bankroll, balance: [bankroll, bankroll] } : {}), // play money left
+    ...(mode === 'money' ? { stake, bankroll, balance: [bankroll, bankroll] } : {}), // money left
     gamesWon: [0, 0], // games won, all time in this session
     matchesWon: [0, 0], // match mode; in money, times a player took all the other's money
     crawfordDone: false, // whether this match's Crawford game has been played
@@ -87,7 +87,7 @@ export function recordGame(series, result, at = Date.now()) {
 
 /**
  * The series with a new format for the next match (a rematch; options as for newSeries). Starts
- * fresh match points (and play money); games and matches won so far, and the history, are kept.
+ * fresh match points (and bankrolls); games and matches won so far, and the history, are kept.
  */
 export function changeFormat(series, options) {
   const fresh = newSeries(options);
@@ -116,15 +116,15 @@ export function streak(series) {
   return { player, count };
 }
 
-/** Play money in words: "$1,250". */
+/** Money in words: "$1,250". */
 export const dollars = (n) => `$${n.toLocaleString('en-US')}`;
 
-/** Player p's score as shown: their play money left, or their points. */
+/** Player p's score as shown: their bankroll in a money game, or their points. */
 export const scoreText = (series, p) =>
   series.mode === 'money' ? dollars(series.balance[p]) : String(series.points[p]);
 
 /**
- * The highest the cube may go in the next game: with play money, once it puts all the poorer
+ * The highest the cube may go in the next game: in a money game, once it puts all the poorer
  * player's money on the line (nobody can lose more than they have, so doubling further changes
  * nothing). Otherwise the game's own limit (null).
  */

@@ -132,8 +132,8 @@ export function join(session, { seat, name, token, connected, now }) {
 }
 
 /**
- * Start a new game (in place): no cube if the session has none or it's the Crawford game; with
- * play money, the cube stops at what the poorer player has (series.js cubeLimit).
+ * Start a new game (in place): no cube if the session has none or it's the Crawford game; in
+ * a money game, the cube stops at what the poorer player has (series.js cubeLimit).
  */
 function startGame(s, now) {
   const o = s.options;
