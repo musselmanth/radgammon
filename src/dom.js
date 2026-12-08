@@ -96,6 +96,11 @@ export function popover(anchor, content) {
   pop.addEventListener('click', (e) => e.target.closest('button:not(.keep)') && pop._close());
   document.addEventListener('pointerdown', outside, true);
   document.body.append(pop);
+  // Lined up with the button's right edge, unless that runs it off the left (a button on the left).
+  if (pop.getBoundingClientRect().left < 8) {
+    pop.style.right = '';
+    pop.style.left = `${Math.max(8, r.left)}px`;
+  }
   // Below the button, or above it when there isn't room below (e.g. your chip at the bottom).
   const height = pop.offsetHeight;
   if (r.bottom + 6 + height > window.innerHeight - 8 && r.top - 6 - height > 8)

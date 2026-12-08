@@ -30,6 +30,7 @@ import {
 import { MATCH_LENGTHS, DEFAULT_MATCH } from '../shared/series.js';
 import { apply, newGame, canDouble, canConfirm, canUndo, legalNext } from '../shared/game.js';
 import { pipCount } from '../shared/rules.js';
+import { seekChip } from './lobby.js';
 
 const KINDS = { single: 'Single game', gammon: 'Gammon', backgammon: 'Backgammon' };
 
@@ -137,6 +138,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
           icon('back'),
         ),
         codeBtn,
+        local ? seekChip() : null, // still looking for an opponent meanwhile (lobby.js)
         conn_,
         h('span', { class: 'spacer' }),
         pauseBtn,

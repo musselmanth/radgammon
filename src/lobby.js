@@ -1,10 +1,11 @@
 // The connection to the Lobby (worker/lobby.js), kept open on every page: it reports what this page
 // is doing (home, playing someone, playing the computer, waiting) for the online counts, and runs
-// the search for an opponent (matchmaking with strangers). The search carries on across pages (e.g.
-// while playing the computer): a bar at the bottom says it's still looking, with Cancel. It also
+// the search for an opponent (matchmaking with strangers). The search carries on across pages: a
+// bar at the bottom says it's still looking, with Cancel; in a game against the computer, a small
+// "Looking…" chip in the game's top bar instead (seekChip), out of the board's way. It also
 // survives a reload or a dropped connection for a while. When a match is found, `onMatched` (from
 // main.js) takes the player to the game.
-import { h } from './dom.js';
+import { h, popover } from './dom.js';
 import { savedName } from './store.js';
 import { seekText } from '../shared/matchmaking.js';
 
@@ -93,9 +94,12 @@ export function setStatus(s) {
   drawBar();
 }
 
-/** The bar at the bottom while looking on another page (not the waiting page, not in a game). */
+/**
+ * The bar at the bottom while looking on another page (not the waiting page, not in a game; the
+ * computer game shows seekChip instead).
+ */
 function drawBar() {
-  const show = seekPrefs().active && status !== 'waiting' && status !== 'playing';
+  const show = seekPrefs().active && status === 'home';
   bar.hidden = !show;
   if (!show) return;
   bar.replaceChildren(
@@ -107,6 +111,34 @@ function drawBar() {
     ),
     h('button', { type: 'button', onclick: () => cancelSeek() }, 'Cancel'),
   );
+}
+
+/**
+ * A small "Looking…" chip for the game screen's top bar, shown while looking for an opponent;
+ * tapping it says what for, with the waiting page and Stop looking. Keeps itself up to date.
+ */
+export function seekChip() {
+  const chip = h(
+    'button',
+    { type: 'button', class: 'seekchip', title: 'Looking for an opponent', hidden: true },
+    h('span', { class: 'pulse', 'aria-hidden': 'true' }),
+    'Looking…',
+  );
+  chip.addEventListener('click', () =>
+    popover(chip, () => [
+      h('p', { class: 'seekpop' }, h('b', {}, 'Looking for an opponent'), h('br'), seekText(seekPrefs())),
+      h('button', { role: 'menuitem', onclick: () => handlers.go?.('/find') }, 'Waiting page'),
+      h('button', { role: 'menuitem', onclick: () => cancelSeek() }, 'Stop looking'),
+    ]),
+  );
+  const draw = () => {
+    if (!chip.isConnected && chip.dataset.drawn) return stop(); // its screen has gone
+    chip.dataset.drawn = '1';
+    chip.hidden = !seekPrefs().active;
+  };
+  const stop = onLobbyChange(draw);
+  draw();
+  return chip;
 }
 
 /** Connect (once, at startup). `go(path)` navigates; `onMatched(msg)` gets a found game. */

@@ -311,8 +311,9 @@ game uses the longest they share (a points tally counts as longer than any match
 longer than any timer; Crawford on). Among those who fit, whoever has waited longest is paired
 first, and becomes the host (seat 0). The waiting page (/find) shows what you asked for, how long
 you've waited and the online counts, with Change, Cancel, and Play the computer while you wait
-(or Continue your computer game). While looking, other pages show a bar at the bottom ("Looking
-for an opponent…", Cancel). When a match is found you're taken to the game with a "Match found"
+(or Continue your computer game). While looking, the home page shows a bar at the bottom ("Looking
+for an opponent…", Cancel); a game against the computer shows a small "Looking…" chip in its top
+bar instead, out of the board's way (tap: what you're looking for, Waiting page, Stop looking). When a match is found you're taken to the game with a "Match found"
 message; a computer game under way is saved, to carry on later. Opening another session while
 looking stops the search (with a message). A search survives a reload or dropped connection
 within 10 minutes. Games with strangers have no chat (reactions only) and are normal sessions
