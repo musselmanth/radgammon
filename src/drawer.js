@@ -22,7 +22,13 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
   let tab = 'chat';
   const logList = h('ul', { class: 'loglist', 'aria-live': 'polite', 'aria-label': 'Game log' });
   const chatList = h('ul', { class: 'chatlist', 'aria-live': 'polite', 'aria-label': 'Chat' });
-  const input = h('input', { maxlength: CHAT_MAX, placeholder: 'Say something', 'aria-label': 'Message' });
+  // enterkeyhint: the keyboard's Enter key says Send (it sends, and the keyboard stays up).
+  const input = h('input', {
+    maxlength: CHAT_MAX,
+    placeholder: 'Say something',
+    'aria-label': 'Message',
+    enterkeyhint: 'send',
+  });
   const form = h(
     'form',
     {
@@ -75,17 +81,27 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
   const spot = h('div', { class: 'chatspot', 'aria-hidden': 'true' }); // keeps its place meanwhile
   const vv = window.visualViewport;
 
-  /** Put the floating panel at the bottom of what's visible: just above the keyboard. */
+  let keyboardSeen = false; // the keyboard has come up since the box was tapped
+  let fullHeight = 0; // the visible height before the keyboard came up
+
+  /**
+   * Put the floating panel at the bottom of what's visible: just above the keyboard. When the
+   * keyboard goes away with the box still focused (Android's hide-keyboard button), finish typing.
+   */
   function place() {
     if (!typing || !vv) return;
-    // Room for the newest few messages over the box, whatever the keyboard leaves.
-    el.style.setProperty('--room', `${Math.max(0, Math.min(170, vv.height - form.offsetHeight - 30))}px`);
-    el.style.top = `${vv.offsetTop + vv.height - el.offsetHeight - 6}px`;
+    if (vv.height < fullHeight * 0.8) keyboardSeen = true;
+    else if (keyboardSeen) return input.blur(); // keyboard hidden: back to the table (stopTyping)
+    // Room for the newest messages (one short line each) over the box, whatever the keyboard leaves.
+    el.style.setProperty('--room', `${Math.max(0, Math.min(150, vv.height - form.offsetHeight - 18))}px`);
+    el.style.top = `${vv.offsetTop + vv.height - el.offsetHeight - 4}px`;
     chatDown();
   }
   function startTyping() {
     if (typing || !vv || !matchMedia(PHONE_LANDSCAPE).matches) return;
     typing = true;
+    keyboardSeen = false;
+    fullHeight = Math.max(window.innerHeight, vv.height); // (the keyboard isn't up yet on focus)
     const r = el.getBoundingClientRect();
     spot.style.gridArea = getComputedStyle(el).gridArea;
     spot.style.height = `${r.height}px`;
