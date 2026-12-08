@@ -663,10 +663,26 @@ function sceneFor(board) {
       m.position.set(p.x, p.y, p.z);
       m.quaternion.copy(p.q);
       m.scale.setScalar(c.size);
+      placeNumber(c);
     });
     for (let i = cur.length; i < checkers.length; i++) checkers[i].visible = false;
     before = cur;
     return moving;
+  }
+
+  /**
+   * The number on a pile's top checker (board.js) is part of the page, flat on the board, but the
+   * camera sees the checker's top face raised (more so on a pile), so a little further from the
+   * middle of the board: a point at height h shows h / (D - h) further out, D the camera's
+   * distance. Move the number there, so it sits in the middle of the checker as drawn.
+   */
+  function placeNumber(c) {
+    const n = c.el.querySelector(':scope > .n');
+    if (!n) return;
+    const top = c.z + CHECKER_THICKNESS * c.size;
+    const k = top / (camera.position.z - top);
+    const shift = `${(c.x * k).toFixed(1)}px ${(-c.y * k).toFixed(1)}px`;
+    if (n.style.translate !== shift) n.style.translate = shift;
   }
 
   /** The board's checkers (not the tray's) as dice obstacles, in die-lengths around (cx, cy). */
