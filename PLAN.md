@@ -415,3 +415,114 @@ subscriptions (sent on connecting) and whether their page is showing ('visible' 
 7. Two-browser automated test (Playwright), then real-device playtesting
 8. ✅ Computer opponent (Easy / Medium / Hard, offline) using wildbg's networks
 9. ✅ Matchmaking with strangers (Find an opponent)
+
+## Toward "the online backgammon destination" (research, 2026-12-08; nothing built yet)
+
+The idea: backgammon has no chess.com or lichess, a site that's both where people play and where
+they get better. This is what players say about today's sites and what Radgammon would still need.
+(Reddit couldn't be read by the research tools, and neither could the bgonline.org and
+BoardGameGeek threads. This draws on the UK federation's site guide, backgammon FAQs, the Hacker
+News thread on bgammon.org, app store and Trustpilot reviews, and press; sources at the end.)
+
+**The landscape**
+
+- **Backgammon Galaxy**: the biggest serious site (run by grandmaster Marc Olsen); clean, every
+  match on the clock, free XG analysis, tutorials. Complaints: a gamecoin system ("if you run out
+  of coins… you need to wait 12 hours for more, or buy some"), some features behind a $7.99/month
+  membership, limited choice of opponent, (unverified) accusations of cheaters and odd dice.
+- **Backgammon Studio Heroes**: deep study tools, federation-backed. Complaints: "an infinite
+  number of features which makes it intimidating", "kludgey on mobile", invite-only sign-up,
+  analysis paid, old-school interface.
+- **OpenGammon**: free including strong analysis, puzzles, achievements, good on phones. Too few
+  players.
+- **Backgammon Hub**: the UK federation's online league (ladders, scheduling, video chat); 50 free
+  matches a week.
+- **DailyGammon** (correspondence, a 2000s interface), **FIBS** and **GridGammon** (downloads,
+  no clock, referral sign-ups, no longer developed): loyal but shrinking.
+- **bgammon.org**: free and open source, modelled on lichess. Liked: "So clean. So fast."
+  Complaints: resigning means typing /resign, phone keyboards hide the chat, phones get pushed to
+  the app store, no analysis, players argued over what should happen when someone leaves mid-game. Someone in the
+  thread: "a site like lichess, but for backgammon" is what's wanted, with post-game analysis.
+- **Casual apps** (Backgammon Live, Backgammon King and the like): the big audiences, but their
+  reviews are dominated by "rigged dice", bots posing as players, coins and pay-to-win, ads.
+- **Chess.com Classic Games** (public beta since 2026-11-21; classic.game and apps): backgammon
+  among 10 games, with ratings, leaderboards, lessons and bots, free, backed by ~300M chess.com
+  members. Nothing said about the cube, matches, analysis, puzzles (its daily puzzles skip
+  backgammon) or tournaments. It's now the obvious competitor for casual players: a generalist,
+  so depth in backgammon itself (cube, match play, analysis, money rules) is where to beat it.
+
+**What players keep asking for**
+
+1. Free, with no coins, waits, paywalls or ads (lichess's model is the one admired).
+2. Dice they can trust: "rigged dice" is the top complaint everywhere, true or not.
+3. Post-game analysis: the most requested feature on new sites.
+4. Simple, fast and good on a phone; no forced app install, quick sign-up.
+5. Enough players at their level, quickly: ratings and matchmaking by rating.
+6. Tournaments, leagues and ladders, on the clock.
+7. Protection from players using a bot (a real scandal: the US federation banned a player in
+   2024).
+8. Ways to get better: puzzles, lessons, cube training.
+9. Fair handling of players who leave a game.
+10. Regional variants: tavla, portes/plakoto/fevga, long nardy, nackgammon, hypergammon.
+
+**Where Radgammon already stands**: free, no ads or coins, in the browser and installable, no
+sign-up, a link to play a friend, matchmaking, a strong computer opponent (wildbg) that works
+offline, timers or untimed games with turn notifications, matches, tallies, money games and a
+single game, Crawford/Jacoby/beavers, dice rolled on the server with crypto randomness and dice
+statistics on the scoreboard, chat and reactions, its own look, and hosting that stays cheap at
+scale (game servers).
+
+**What it would still need**, roughly in order:
+
+1. **Accounts (optional) and history.** Keep playing without an account; add one (passkey or an
+   email link) for a username, a profile page, every game saved and replayable, and a link to
+   share any game. Everything below needs it. (The sync code could become the way in.)
+2. **Ratings.** Backgammon's own formula (FIBS-style, which accounts for match length), not chess
+   Elo; rated and unrated games; matchmaking by rating; leaderboards. Rated games only between
+   accounts.
+3. **Leaving and stalling.** A disconnected player gets a set time to come back, then forfeits
+   (counted in ratings); untimed games end after some days without a move.
+4. **Post-game analysis, free.** The engine already runs in the browser, so this costs nothing on
+   the server: each move and cube decision scored against the best (equity lost), blunders flagged,
+   an error rate per game, a luck measure, the best play shown, step through the game. Export match
+   files for XG and GNU Backgammon. Also an analysis board: set up any position and see the best
+   plays.
+5. **Dice anyone can check.** Before a match the server publishes a fingerprint (hash) of its
+   secret seed; afterwards it reveals the seed, so anyone can confirm every roll came from it and
+   nothing was changed. This answers the top complaint about every app, and few sites do it (one,
+   Nextgammon, advertises "provably fair" dice).
+6. **Friends and correspondence play.** A friends list with who's online, challenges without
+   codes, many untimed games at once with a "your turn" list (the turn notifications already work),
+   and a daily move deadline.
+7. **Puzzles and lessons.** Puzzles taken from real games where the best play matters most (checker
+   play and "double/take?"), a daily puzzle, a puzzle rating; short lessons from the rules through
+   opening moves, pip counting, bearing off and the cube; hints against the computer.
+8. **Tournaments and clubs.** Scheduled knockouts and arenas, Swiss events, clubs with their own
+   ladders and private tournaments (for clubs and federations).
+9. **Fair play.** For rated games, compare how close a player's moves are to the engine's, over
+   many games and against their rating, and flag outliers for a person to review; reporting,
+   blocking, a chat filter.
+10. **Watching.** Spectate live games, featured games of the best players.
+11. **Variants and languages.** Nackgammon and hypergammon first (same board), then tavla, portes,
+    plakoto, fevga and long nardy, with Turkish, Greek, Russian, Arabic and Hebrew (right to left)
+    and the other big backgammon languages.
+12. **Reach.** In the app stores (Play Store as a wrapped web app; iOS as well) to be found;
+    accessibility (screen readers, colour-blind themes).
+
+**Money**: stay free like lichess, with an optional supporter badge or donations and nothing
+locked behind them. Analysis in the browser and the game servers keep costs low.
+
+**Not to copy**: coin economies and wait timers, paywalled analysis, cluttered screens full of
+features, pushing phones to an app store, typed commands.
+
+**Sources**: [UKBGF online sites](https://ukbgf.com/backgammon-resources/online-backgammon-sites/),
+[Backgammon101 FAQ](https://backgammon101.com/faq/),
+[Best online backgammon sites 2026](https://www.backgammon-rules.com/top-3-best-online-backgammon-website-platform/),
+[HN: the first 10k games at bgammon.org](https://hn.nuxt.dev/item/40846524),
+[Chess.com Classic Games beta](https://www.chess.com/news/view/announcing-classic-games-beta),
+[The Verge interview, via Wilson's Media](https://www.wilsonsmedia.com/chess-coms-next-move-is-a-new-hub-for-classic-games-from-mahjong-to-sudoku/),
+[Backgammon Live reviews](https://apps.apple.com/us/app/backgammon-live/id466024106?see-all=reviews&platform=iphone),
+[Trustpilot: Backgammon Live](https://uk.trustpilot.com/review/backgammon-live.com),
+[Backgammon King](https://apps.apple.com/us/app/backgammon-king-online-games/id1397357968),
+[Cheating scandal (chess.com news)](https://www.chess.com/news/view/backgammon-world-rocked-by-cheating-scandal),
+[Galaxy fair-play rules](https://backgammongalaxy-help.freshdesk.com/support/solutions/articles/158000111970-what-kind-of-behavior-is-not-acceptable-).
