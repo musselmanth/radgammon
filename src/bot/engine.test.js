@@ -178,6 +178,6 @@ describe('computer opponent', () => {
     const [m] = s.series.matches;
     expect(m.score[m.winner]).toBe(200); // all of it
     expect(m.score[1 - m.winner]).toBe(0);
-    expect(s.series.balance).toEqual([100, 100]); // a fresh start for the next round
+    expect(s.series.balance).toEqual(m.score); // shown as it ended until a rematch starts afresh
   }, 60_000);
 });

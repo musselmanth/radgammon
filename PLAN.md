@@ -42,7 +42,7 @@ This file records what was decided and why, and tracks the build phases. Update 
   bankroll; each game moves its points x the stake from loser to winner, never more than the loser
   has left. Stakes $1/$5/$10/$25/$100 a point; each starts with 20, 50 or 100 points' worth
   ($500 at $10 a point by default). When someone runs out, the other has won all their money
-  ("You cleaned out Bob!"; counted like a match: "Cleaned out" on the scoreboard), and the rematch starts both afresh. The
+  ("You cleaned out Bob!"; counted like a match: "Cleaned out" on the scoreboard), and the rematch starts both afresh. Until then the final balances stay up (the loser at $0), as a won match keeps its final score (decided 2026-12-08). The
   cube stops at the value that already puts all the poorer player's money on the line (nobody can
   lose more than they have, so doubling further would change nothing). There's no balance outside
   a session, ever. Called "Money game" (backgammon's own term), not "play money": it should feel

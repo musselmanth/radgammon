@@ -572,11 +572,12 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       c.dot.className = `dot${seat?.connected ? ' on' : ''}`;
       c.dot.title = seat?.connected ? 'Connected' : 'Not connected';
       c.name.textContent = seat ? seat.name : previewing && p === me ? '' : 'Waiting…'; // (you) follows
-      // A score going up pops (not on the first draw, or when a new match starts it afresh).
+      // A score going up pops (not on the first draw, or when a rematch starts it afresh: scores
+      // only really go up as a game ends).
       const now = series.mode === 'money' ? series.balance[p] : series.points[p];
       const was = Number(c.score.dataset.value);
       c.score.textContent = scoreText(series, p);
-      if (c.score.dataset.shown && now > was) moments.score(p);
+      if (c.score.dataset.shown && now > was && game?.phase === 'over') moments.score(p);
       c.score.dataset.shown = '1';
       c.score.dataset.value = String(now);
       c.score.title =

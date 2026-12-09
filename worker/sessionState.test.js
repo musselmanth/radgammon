@@ -248,6 +248,7 @@ describe('game actions and scoring', () => {
     let s = opened(seated({ mode: 'match', matchLength: 3, timer: 30 }), 6, 1);
     s = act(s, 1, { type: 'resign', level: 3 }, opts).session;
     s = act(s, 0, { type: 'accept-resign' }, opts).session; // Ann wins the match
+    expect(s.series.points).toEqual([3, 0]); // the final score stays up until the rematch starts
     // The guest asks first: no game yet, the host still has to choose.
     s = ready(s, 1, opts).session;
     expect(s.game.phase).toBe('over');

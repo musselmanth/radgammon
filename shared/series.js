@@ -6,7 +6,7 @@
  *            A match to 1 is a single game.
  *   'money'  a money game: both start with `bankroll` virtual dollars and each game moves its points
  *            x `stake` from the loser to the winner (never more than the loser has left). When
- *            someone runs out, the other has won (counted like a match) and both start afresh.
+ *            someone runs out, the other has won (counted like a match); the rematch starts both afresh.
  *            Nothing carries over to another session.
  * Pure functions on plain JSON, like game.js.
  */
@@ -45,7 +45,8 @@ export function newSeries({
 
 /**
  * Record a finished game's result (from game.js). Returns { series, matchWinner }: matchWinner is
- * the player who just won the match (match mode), otherwise null.
+ * the player who just won the match (or cleaned out the other in money), otherwise null. A won
+ * match keeps its final points or balances on show; changeFormat (the rematch) resets them.
  */
 export function recordGame(series, result, at = Date.now()) {
   const s = structuredClone(series);
@@ -64,7 +65,8 @@ export function recordGame(series, result, at = Date.now()) {
       matchWinner = w;
       s.matchesWon[w]++;
       s.matches = [...s.matches, { winner: w, score: s.balance.slice(), at }];
-      s.balance = [s.bankroll, s.bankroll];
+      // The balances stay as they ended (the winner sees the other at $0) until the rematch's
+      // changeFormat starts both afresh.
     }
   }
   if (s.mode === 'match') {
@@ -76,8 +78,7 @@ export function recordGame(series, result, at = Date.now()) {
       matchWinner = w;
       s.matchesWon[w]++;
       s.matches = [...(s.matches ?? []), { winner: w, score: s.points.slice(), at }]; // older sessions lack it
-      s.points = [0, 0];
-      s.crawfordDone = false;
+      // The final score stays up until the rematch's changeFormat resets it.
     } else if (s.crawford && !s.crawfordDone && s.points[w] === s.matchLength - 1) {
       s.nextIsCrawford = true;
     }

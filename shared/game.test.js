@@ -12,7 +12,7 @@ import {
   canConfirm,
   RuleError,
 } from './game.js';
-import { newSeries, recordGame, streak, cubeLimit, scoreText } from './series.js';
+import { newSeries, recordGame, changeFormat, streak, cubeLimit, scoreText } from './series.js';
 import { CHECKERS, OFF, BAR, canMoveAtAll, clonePos, legalPlays } from './rules.js';
 
 /** An rng that produces the given dice values in order. */
@@ -274,8 +274,9 @@ describe('series', () => {
     const r = recordGame(s, { winner: 1, kind: 'single', cube: 1, points: 1 });
     expect(r.matchWinner).toBe(1);
     expect(r.series.matchesWon).toEqual([0, 1]);
-    expect(r.series.points).toEqual([0, 0]);
+    expect(r.series.points).toEqual([4, 5]); // the final score stays up until the rematch
     expect(r.series.matches).toEqual([{ winner: 1, score: [4, 5], at: expect.any(Number) }]);
+    expect(changeFormat(r.series, { mode: 'match', matchLength: 5 }).points).toEqual([0, 0]);
   });
   it('streak counts the last winner in a row', () => {
     let s = newSeries();
@@ -293,13 +294,14 @@ describe('series', () => {
     expect(s.history.at(-1).amount).toBe(80);
     expect(cubeLimit(s)).toBe(16);
     expect(r.matchWinner).toBe(null);
-    // Bob has $120 left: a 16-point loss takes it all, and both start afresh.
+    // Bob has $120 left: a 16-point loss takes it all; the rematch starts both afresh.
     r = recordGame(s, { winner: 0, kind: 'backgammon', cube: 8, points: 24 });
     expect(r.matchWinner).toBe(0);
     expect(r.series.history.at(-1).amount).toBe(120);
     expect(r.series.matches.at(-1)).toMatchObject({ winner: 0, score: [400, 0] });
-    expect(r.series.balance).toEqual([200, 200]);
+    expect(r.series.balance).toEqual([400, 0]); // shown until the rematch
     expect(r.series.matchesWon).toEqual([1, 0]);
+    expect(changeFormat(r.series, { mode: 'money', stake: 10, bankroll: 200 }).balance).toEqual([200, 200]);
     expect(cubeLimit(newSeries({ mode: 'money', stake: 100, bankroll: 2000 }))).toBe(32);
     expect(cubeLimit(newSeries())).toBe(null);
   });
