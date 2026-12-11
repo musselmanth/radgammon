@@ -662,12 +662,9 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     ) {
       // After the dice land.
       banner(el, 'No moves', `${who(e.player)} can't play ${g.dice.join('-')}`, { delay: 1000 });
-    } else if (e.type === 'skip') {
-      banner(
-        el,
-        'No moves',
-        `${who(e.player)} ${e.player === state.you ? 'are' : 'is'} shut out: turn skipped`,
-      );
+    } else if (e.type === 'skip' && e.player === state.you) {
+      // Only for the one shut out: the other gets the "SHUT OUT!" celebration (moments.js) instead.
+      banner(el, 'No moves', 'You are shut out: turn skipped');
     }
   }
 
