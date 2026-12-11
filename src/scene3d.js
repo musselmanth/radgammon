@@ -62,6 +62,13 @@ function canvasTexture(draw, color) {
     draw(c.getContext('2d'), size);
     t.needsUpdate = true;
   };
+  // Mobile browsers can wipe a 2D canvas while the app is in the background; a texture uploaded
+  // from it then is blank (the cube turned into a faint see-through box). Draw it again when the
+  // browser gives the canvas back.
+  c.addEventListener('contextrestored', () => {
+    t.redraw();
+    for (const sc of allScenes) sc.request();
+  });
   return t;
 }
 
@@ -112,10 +119,14 @@ function resources() {
   if (res) return res;
   const cubeMaps = CUBE_SIDES.map(cubeFace);
   // The cube's numbers use Orbitron: redraw them once it's ready.
-  document.fonts?.load("900 100px 'Orbitron'").then(() => {
+  const redrawCube = () => {
     for (const t of cubeMaps) t.redraw();
     for (const sc of allScenes) sc.request();
-  });
+  };
+  document.fonts?.load("900 100px 'Orbitron'").then(redrawCube);
+  // Coming back to the app: the faces may have been wiped meanwhile (see canvasTexture), and not
+  // every browser says so with 'contextrestored'. Six small canvases: cheap to draw again.
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && redrawCube());
   // Deep, saturated acrylic lit from within by the theme's glow colour (not pastel candy).
   const checkerMat = (faded) =>
     new THREE.MeshPhysicalMaterial({
@@ -179,7 +190,10 @@ const allScenes = new Set();
 function sceneFor(board) {
   let sc = scenes.get(board);
   if (sc) return sc;
+  const had = !!res;
   const R = resources();
+  // A new board uploads the cube faces again: draw them fresh in case they were wiped since.
+  if (had) for (const t of R.cubeMaps) t.redraw();
 
   const canvas = document.createElement('canvas');
   canvas.className = 'gl-layer';
