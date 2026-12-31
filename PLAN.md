@@ -142,9 +142,12 @@ This file records what was decided and why, and tracks the build phases. Update 
     a full-screen show for the winner. GAMMON! slams in letter by letter (stacked on tall screens, so
     it's huge), then cannons, fireworks, confetti, raining checkers (dollar bills in money games),
     lasers, a synth party on the beat, a crowd, the winner's beaver dancing and the amount counting
-    up (~10 s). A backgammon (~19 s) adds BACK, two more cannons, disco balls, a chorus line of
-    beavers, a blackout as if it were over, and a second, bigger finale. A tap skips it. Full-screen
+    up (~10 s). A backgammon (~19 s) adds BACK, two more cannons, disco balls (src/discoball.js: turning mirror tiles that
+    throw spots and beams of light over the whole screen), a chorus line of beavers, a blackout as if it were over, and a second, bigger finale. A tap skips it. Full-screen
     flashes are kept well under three a second. Slow devices get fewer particles as it runs.
+    The dance (styles.css .dance) is a twelve-beat routine: leaps and kicks, a pirouette, disco
+    points, a flip, then it turns around and shakes its tail; the chorus line does it in unison, and
+    the finale in double time.
   With 3D, hits, bear-offs and doubles fire when the checker lands or the dice stop (scene3d.js
   sends 'radgammon:fx'); without it, from the game events. Reduced motion: fewer particles, no
   shake, flash, rings or fireworks.
@@ -308,6 +311,9 @@ order the dice were rolled in; a hitting move's badge is pink.
 **Chat sizes**: the chat and game log use small text (12px messages, 11.5px log, 13px tabs, input
 and Send). The chat input is under 16px, so the game screen adds maximum-scale=1 to the viewport
 while it's open (iPhones would otherwise zoom in when it's tapped).
+**Phones on their side** (480 px tall or less): slim player chips (40 px avatars) and a side column as
+wide as the board leaves room for, so the chat and game log stay readable.
+
 **Typing in landscape on a touch screen** (phones and tablets): the keyboard would cover the
 chat box, so while it's focused just the box and Send float in a bar right above the keyboard
 (placed with the VisualViewport API; the chat panel keeps its spot), and go back when you tap away,
@@ -348,8 +354,12 @@ which picks the format and creates it, or Join a game, with their code or link),
 (matchmaking), Play the computer (says the score of a saved game) and Your sessions (with a count
 of games going), each opening a sheet; the online counts under them; Install as an app below where it
 applies; at the bottom, a small note that your name and games are saved in this browser, with a
-link to Settings to sync them to other devices. Landscape phones put the logo and name on the left, the buttons on the right. Content
-starts below the fixed corner buttons (settings, full screen), so they never cover anything.
+link to Settings to sync them to other devices. Landscape phones put the logo and name on the left, the buttons on the right.
+Computers and tablets (700 px wide and up, taller than 560) get a layout that fills the page: the name
+and tagline beside a picture (homeart.js: your beaver and another over a neon board), the three ways
+to play as big cards with beaver faces, then a Your games box (the latest four, or two where space is short, one click to carry on;
+"See and manage all" opens the sheet) next to a box to join with a friend's code. Upright tablets stack the picture
+under the name. A name typed but not saved is saved by pressing any way to play. Content starts below the fixed corner buttons (settings, full screen), so they never cover anything.
 
 **Ending a session**: each game in the Your sessions sheet has an × to end it (after a
 confirm), for both players. Once both players have joined, an ended session is kept on the server,

@@ -15,9 +15,10 @@ import {
   savedAvatar,
 } from './store.js';
 import { h, ask, tell, sheet } from './dom.js';
-import { beaver, avatarSheet } from './beavers.js';
+import { beaver, avatarSheet, BOT_AVATAR } from './beavers.js';
 import { registerServiceWorker, installWay, onInstallChange } from './pwa.js';
 import { installSheet } from './install.js';
+import { homeArt } from './homeart.js';
 import { fullscreenButton } from './fullscreen.js';
 import { openSettings } from './settings.js';
 import { icon } from './dom.js';
@@ -564,20 +565,23 @@ function friendSheet(name) {
   );
 }
 
-/** The Join sheet: a code (or a link), then Join. */
-function joinSheet() {
+/**
+ * The form for joining a friend's game: a code (or a link), then Join. `ready()` runs first and
+ * can stop it by returning false. Returns { el, code } (code: the text box).
+ */
+function joinForm(ready, value = '') {
   const code = h('input', {
-    id: 'code',
     maxlength: 40,
     autocapitalize: 'characters',
     autocomplete: 'off',
     placeholder: 'ABC234',
+    value,
   });
   const error = h('p', { class: 'error', role: 'alert' });
-  const form = h(
+  const el = h(
     'form',
     {
-      class: 'sheetform',
+      class: 'sheetform joinform',
       onsubmit: (e) => {
         e.preventDefault();
         const c = parseCode(code.value);
@@ -585,26 +589,68 @@ function joinSheet() {
           error.textContent = "That code doesn't look right (6 letters and digits)";
           return code.focus();
         }
-        s.close();
-        go(`/s/${c}`, { join: true });
+        error.textContent = '';
+        if (ready() !== false) go(`/s/${c}`, { join: true });
       },
     },
     h('label', {}, 'Code or link ', code),
     error,
     h('button', { type: 'submit', class: 'primary' }, 'Join'),
   );
-  const s = sheet('Join a game', form);
-  code.focus();
+  return { el, code };
+}
+
+/** The Join sheet. */
+function joinSheet() {
+  const form = joinForm(() => s.close());
+  const s = sheet('Join a game', form.el);
+  form.code.focus();
+}
+
+const GAMES_SHOWN = 4; // games listed on the home page itself; the sheet has them all
+
+/** The wide home page's Your games box: the latest games, each a tap away, and a way to the rest. */
+function gamesPanel(saved, ended, local) {
+  const stay = () => {}; // (the links close the sheet they're in; here there's none)
+  const links = [...(local ? [localLink(local, stay)] : []), ...saved.map((x) => sessionLink(x, stay))];
+  return h(
+    'section',
+    { class: 'panel games' },
+    h(
+      'header',
+      {},
+      h('h2', {}, 'Your games'),
+      links.length || ended.length
+        ? h(
+            'button',
+            { type: 'button', class: 'linkbtn', onclick: () => sessionsSheet() },
+            'See and manage all',
+          )
+        : null,
+    ),
+    links.length
+      ? h(
+          'ul',
+          {},
+          links.slice(0, GAMES_SHOWN).map((a) => h('li', {}, a)),
+        )
+      : h('p', { class: 'note' }, 'No games going right now. Start one above and it waits here for you.'),
+  );
 }
 
 /**
  * The home screen, made to fit any phone without scrolling: the logo, your name, and big buttons
  * (Play a friend, Find an opponent, Play the computer, Your sessions) that open sheets, each with
  * a line saying what it does; Install app where it applies. The settings and full screen buttons
- * sit in the top right corner, in space kept clear for them.
+ * sit in the top right corner, in space kept clear for them. On computers and tablets it fills the
+ * page instead (styles.css): a picture, the ways to play as three cards, and under them your games
+ * and a box for a friend's code. The parts only one layout uses are hidden in the other.
  */
 function homeScreen() {
   leave?.(); // (redrawn in place, e.g. after a sync)
+  // A code being typed survives that redraw.
+  const typed = app.querySelector('.panel.join input');
+  const typing = !!typed && document.activeElement === typed;
   app.className = 'home';
   // Who's around: online, in a game, looking for a match (lobby.js).
   const online = h('p', { class: 'note online', 'aria-live': 'polite' });
@@ -614,11 +660,20 @@ function homeScreen() {
   const name = h('input', { id: 'name', maxlength: 20, autocomplete: 'nickname', value: savedName() });
   const error = h('p', { class: 'error', role: 'alert' });
 
-  /** The saved name; shows an error and opens the name box when there isn't one yet. */
+  /**
+   * The name to play under, saving one typed in the box but not saved yet; shows an error and
+   * opens the box when there isn't one.
+   */
   const takeName = () => {
+    const box = name.isConnected ? cleanName(name.value) : '';
+    if (box) {
+      saveName(box);
+      error.textContent = '';
+      showName();
+    }
     const n = cleanName(savedName());
     if (!n) {
-      error.textContent = 'Save your name first';
+      error.textContent = 'Type your name first';
       editName();
       return null;
     }
@@ -636,7 +691,11 @@ function homeScreen() {
     title: 'Pick your beaver',
     onclick: () => avatarSheet(drawAvatar),
   });
-  const drawAvatar = () => avatar.replaceChildren(beaver(savedAvatar()));
+  const art = homeArt(); // (the wide layout's picture has your beaver in it too)
+  const drawAvatar = () => {
+    avatar.replaceChildren(beaver(savedAvatar()));
+    art.draw();
+  };
   drawAvatar();
   function showName() {
     const n = cleanName(savedName());
@@ -675,15 +734,34 @@ function homeScreen() {
   const local = savedLocal();
   const count = saved.length + ended.length + (local ? 1 : 0);
   const going = saved.length + (local ? 1 : 0); // games in progress, on the button
-  // A big button: what it is, and a line saying what happens.
-  const big = (label, about, cls, onclick, extra = null) =>
+  // A big button: what it is, and a line saying what happens. As a card (wide layout) it also has
+  // `faces`, the beavers in it.
+  const big = (label, about, cls, onclick, extra = null, faces = []) =>
     h(
       'button',
       { type: 'button', class: `bigbtn ${cls}`, onclick },
+      faces.length
+        ? h(
+            'span',
+            { class: 'cardfaces', 'aria-hidden': 'true' },
+            faces.map((id) => h('span', { class: 'avatar' }, id === '?' ? '?' : beaver(id))),
+          )
+        : null,
       h('span', { class: 'bigtxt' }, h('b', {}, label), about ? h('small', {}, about) : null),
       extra,
     );
+  // Install as an app, where it applies: under the buttons on phones, in the footer when wide.
+  const installButton = () =>
+    installWay()
+      ? h(
+          'button',
+          { type: 'button', class: 'install-go linkbtn', onclick: () => installSheet() },
+          icon('install'),
+          'Install as an app',
+        )
+      : null;
   const searching = seekPrefs().active;
+  const join = joinForm(() => !!takeName(), typed?.value ?? '');
   app.replaceChildren(
     // Top right: settings (play options, syncing) and full screen.
     h(
@@ -710,13 +788,21 @@ function homeScreen() {
       h('div', { class: 'whoami' }, avatar, nameBox),
       error,
     ),
+    art.el,
     h(
       'div',
       { class: 'actions' },
-      big('Play a friend', 'Start a game and send them the link, or join theirs', 'primary', () => {
-        const n = takeName();
-        if (n) friendSheet(n);
-      }),
+      big(
+        'Play a friend',
+        'Start a game and send them the link, or join theirs',
+        'primary',
+        () => {
+          const n = takeName();
+          if (n) friendSheet(n);
+        },
+        null,
+        ['hiphop', 'popstar'],
+      ),
       big(
         'Find an opponent',
         searching ? 'Looking now…' : 'Get matched with another player online',
@@ -727,6 +813,7 @@ function homeScreen() {
           else findSheet();
         },
         searching ? h('span', { class: 'pulse', 'aria-hidden': 'true' }) : null,
+        ['punk', '?'],
       ),
       big(
         'Play the computer',
@@ -738,36 +825,48 @@ function homeScreen() {
           const n = takeName();
           if (n) computerSheet(n);
         },
+        null,
+        [BOT_AVATAR],
       ),
       count
         ? big(
             'Your sessions',
             null,
-            '',
+            'sessions-go',
             () => sessionsSheet(),
             going ? h('span', { class: 'count' }, String(going)) : null,
           )
         : null,
-      installWay()
-        ? h(
-            'button',
-            { type: 'button', class: 'install-go linkbtn', onclick: () => installSheet() },
-            icon('install'),
-            'Install as an app',
-          )
-        : null,
+      installButton(),
     ),
-    online,
-    // Where things are kept, and how to have them on other devices too.
     h(
-      'p',
-      { class: 'note storage-note' },
-      'Your name and games are saved in this browser. To play on your other devices, turn on syncing in ',
-      h('button', { type: 'button', class: 'inline-link', onclick: () => openSettings() }, 'Settings'),
-      '.',
+      'div',
+      { class: 'panels' },
+      gamesPanel(saved, ended, local),
+      h(
+        'section',
+        { class: 'panel join' },
+        h('header', {}, h('h2', {}, 'Got a code from a friend?')),
+        join.el,
+      ),
+    ),
+    h(
+      'footer',
+      { class: 'homefoot' },
+      online,
+      installButton(),
+      // Where things are kept, and how to have them on other devices too.
+      h(
+        'p',
+        { class: 'note storage-note' },
+        'Your name and games are saved in this browser. To play on your other devices, turn on syncing in ',
+        h('button', { type: 'button', class: 'inline-link', onclick: () => openSettings() }, 'Settings'),
+        '.',
+      ),
     ),
   );
   showName();
+  if (typing) join.code.focus();
   // A message to show on arriving here (e.g. the other player ended the session), once.
   const notice = history.state?.notice;
   if (notice) {

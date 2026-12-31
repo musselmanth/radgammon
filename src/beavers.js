@@ -45,11 +45,13 @@ const curls = (fill, list) => list.map(([x, y, r]) => c(x, y, r, fill)).join('')
 
 /**
  * The outfits. `back` is drawn behind the head (hair), `sleeve` colours the arms (none: bare fur),
+ * `rear` the outfit from behind (if not like the sleeves),
  * `cuff` the wrists, `wear` goes on the torso, `face` over the eyes, `head` on top. `lids`: eye shadow.
  */
 const LOOKS = {
   aerobics: {
     name: 'Aerobics',
+    rear: '#ff2f8e',
     fur: 'honey',
     cuff: '#22d8ff',
     lids: '#22d8ff',
@@ -133,6 +135,7 @@ const LOOKS = {
   },
   arcade: {
     name: 'High Score',
+    rear: '#241a55',
     fur: 'brown',
     sleeve: '#5b3df0',
     wear:
@@ -151,6 +154,7 @@ const LOOKS = {
   },
   popstar: {
     name: 'Pop Star',
+    rear: '#8b3df0',
     fur: 'honey',
     cuff: '#141021',
     lids: '#ff5fa8',
@@ -239,6 +243,7 @@ const LOOKS = {
   },
   varsity: {
     name: 'Homecoming',
+    rear: '#1f47c9',
     fur: 'brown',
     sleeve: '#ffe9a8',
     wear:
@@ -288,6 +293,7 @@ const LOOKS = {
   },
   memphis: {
     name: 'Memphis',
+    rear: '#f5f3ff',
     fur: 'cocoa',
     sleeve: '#2fe0c8',
     cuff: '#ff2f8e',
@@ -335,8 +341,9 @@ const LOOKS = {
   },
 };
 
-/** The beaver itself, dressed in look `L` (see LOOKS). Arms and tail are groups, so they can dance. */
-function body(L) {
+/** The beaver itself, dressed in look `L` (see LOOKS); with `dance`, also its back view, for
+ * the shake. Arms and tail are groups, so they can dance. */
+function body(L, dance = false) {
   const [fur, dark, light] = FUR[L.fur];
   const arm = L.sleeve ?? fur;
   /** One arm, drawn on the left (the right one is it mirrored), waving from the shoulder. */
@@ -364,13 +371,24 @@ function body(L) {
       ? p(`M${x - 8} 42Q${x} 33 ${x + 8} 42Q${x} 38 ${x - 8} 42Z`, L.lids) +
         line(x < 60 ? `M${x - 7} 42L${x - 11} 38` : `M${x + 7} 42L${x + 11} 38`, INK, 1.8)
       : '');
+  // Turned around (the head looks back over its shoulder): the back of the outfit, and the rump with
+  // the big flat tail on it, which do the shaking. Shown only during that part of the routine.
+  const suit = L.rear ?? L.sleeve ?? fur;
+  const rear = !dance
+    ? ''
+    : `<g class="b-rear">${p(TORSO, suit)}${line('M60 92V112', '#00000030', 2)}` +
+      `<g class="b-rump">${e(41, 124, 25, 21, suit)}${e(79, 124, 25, 21, suit)}` +
+      // Seams, back pockets and a shine, so it reads on any colour.
+      `${line('M60 112V142', '#00000055', 2.6)}${line('M32 118H47V127L39.5 132L32 127ZM73 118H88V127L80.5 132L73 127Z', '#ffd23f', 2.2)}` +
+      `${line('M24 114Q30 105 41 105M96 114Q90 105 79 105', '#ffffff', 3, 'opacity=".45"')}` +
+      `<g class="b-paddle">${e(60, 134, 13, 21, dark)}${line('M50 124L70 138M48 132L68 147M70 124L50 138M72 132L52 147', '#00000038', 1.8)}</g></g></g>`;
   return (
-    `<g class="b-tail">${e(97, 120, 12, 23, dark, 'transform="rotate(28 97 120)"')}${line('M92 108L108 116M88 117L106 126M85 126L101 135M104 104L88 134M110 112L94 140', '#00000030', 1.6)}</g>` +
-    foot(45) +
-    foot(75) +
+    `<g class="b-front"><g class="b-tail">${e(97, 120, 12, 23, dark, 'transform="rotate(28 97 120)"')}${line('M92 108L108 116M88 117L106 126M85 126L101 135M104 104L88 134M110 112L94 140', '#00000030', 1.6)}</g></g>` +
+    `<g class="b-foot">${foot(45)}</g><g class="b-foot2">${foot(75)}</g><g class="b-top">` +
     p(TORSO, fur) +
     e(60, 116, 19, 21, light) +
     L.wear +
+    rear +
     limb('b-arm') +
     `<g transform="matrix(-1 0 0 1 120 0)">${limb('b-arm b-arm2')}</g>` +
     `<g class="b-head">${L.back ?? ''}` +
@@ -392,7 +410,7 @@ function body(L) {
     e(57, 54, 2.4, 1.3, '#ffffff', 'opacity=".7"') +
     line('M46 65h.1M50 67h.1M74 65h.1M70 67h.1', dark, 1.8) +
     (L.bandage ? line('M82 66L91 61', '#ffe3c2', 6) + line('M85 64.500h.1M88 63h.1', '#c08a5a', 1.4) : '') +
-    `${L.face ?? ''}${L.head ?? ''}</g>`
+    `${L.face ?? ''}${L.head ?? ''}</g></g>`
   );
 }
 
@@ -401,7 +419,8 @@ export const beaverName = (id) => (LOOKS[id] ?? LOOKS[AVATARS[0]]).name;
 
 /**
  * The drawing of avatar `id` as an element. `full`: head to toe; otherwise head and shoulders (to
- * go in a round frame). `dance`: arms, head and tail move (styles.css).
+ * go in a round frame). `dance`: it does its whole
+ * routine (styles.css).
  */
 export function beaver(id, { full = false, dance = false } = {}) {
   const look = LOOKS[id] ?? LOOKS[AVATARS[0]];
@@ -410,7 +429,7 @@ export function beaver(id, { full = false, dance = false } = {}) {
     'aria-hidden': 'true',
   });
   // Only this module's own drawings go in as markup.
-  el.innerHTML = `<svg viewBox="${full ? '-2 -16 124 170' : '4 -13 112 112'}">${body(look)}</svg>`;
+  el.innerHTML = `<svg viewBox="${full ? '-2 -16 124 170' : '4 -13 112 112'}">${body(look, dance)}</svg>`;
   return el;
 }
 

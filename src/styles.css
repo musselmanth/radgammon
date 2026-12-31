@@ -1945,6 +1945,387 @@ body.gl3d .dcube.can {
   }
 }
 
+/* The parts only the wide home page has. */
+.homeart,
+.home .panels,
+.homefoot .install-go,
+.bigbtn .cardfaces {
+  display: none;
+}
+.homefoot {
+  display: contents;
+}
+
+/* Computers and tablets: the home page fills the screen. The name and tagline beside the picture
+   (homeart.js), the ways to play as three cards, then your games and the box for a friend's code.
+   --u grows with the window, both ways, so it fills big screens without overflowing small ones. */
+@media (min-width: 700px) and (min-height: 561px) {
+  #app.home:not(.finding) {
+    --u: clamp(7px, min(0.72vw, 1.12dvh), 17px);
+    max-width: calc(var(--u) * 190);
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    grid-template-rows: 1fr auto auto auto;
+    gap: calc(var(--u) * 2.2) calc(var(--u) * 4);
+    padding: calc(var(--u) * 2.4) max(28px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+      max(28px, env(safe-area-inset-left));
+  }
+  .home:not(.finding) {
+    & .actions,
+    & .panels,
+    & .homefoot {
+      grid-column: 1 / -1;
+    }
+    & .brand {
+      align-items: flex-start;
+      justify-content: center;
+      text-align: left;
+      gap: calc(var(--u) * 1.2);
+    }
+    & .brand .logo {
+      width: calc(var(--u) * 9);
+    }
+    & h1 {
+      font-size: calc(var(--u) * 6.4);
+      line-height: 1.1;
+    }
+    & .tagline {
+      max-width: 24em;
+      text-align: inherit;
+      font-size: max(16px, calc(var(--u) * 2));
+    }
+    & .whoami {
+      justify-content: flex-start;
+      margin-top: calc(var(--u) * 0.8);
+    }
+    & .namebox {
+      justify-content: flex-start;
+      font-size: max(16px, calc(var(--u) * 1.8));
+    }
+    & .avatar.big {
+      width: max(56px, calc(var(--u) * 7));
+      height: max(56px, calc(var(--u) * 7));
+    }
+
+    /* The three ways to play. */
+    & .actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: calc(var(--u) * 1.8);
+    }
+    & .bigbtn {
+      position: relative;
+      justify-content: flex-start;
+      gap: calc(var(--u) * 1.6);
+      min-height: calc(var(--u) * 14);
+      padding: calc(var(--u) * 1.6) calc(var(--u) * 2);
+      border-radius: 18px;
+      text-align: left;
+      font-size: max(18px, calc(var(--u) * 2.2));
+      transition:
+        transform 0.15s ease-out,
+        border-color 0.15s,
+        box-shadow 0.15s;
+    }
+    & .bigbtn:not(.primary) {
+      border-color: color-mix(in srgb, var(--cool) 45%, transparent);
+      background: linear-gradient(
+        140deg,
+        color-mix(in srgb, var(--mid) 32%, var(--deep)),
+        color-mix(in srgb, var(--cool) 12%, var(--deep))
+      );
+    }
+    & .bigbtn:hover {
+      transform: translateY(-4px);
+      border-color: var(--cool);
+      box-shadow: 0 10px 30px color-mix(in srgb, var(--mid) 45%, transparent);
+    }
+    & .bigtxt {
+      flex: 1;
+      min-width: 0;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    & .bigtxt small {
+      font-size: max(14px, calc(var(--u) * 1.5));
+      line-height: 1.35;
+    }
+    & .cardfaces {
+      display: flex;
+      flex: none;
+    }
+    & .cardfaces .avatar {
+      display: grid;
+      place-items: center;
+      width: calc(var(--u) * 7);
+      height: calc(var(--u) * 7);
+      font-size: calc(var(--u) * 3.4);
+    }
+    & .cardfaces .beaver {
+      width: 100%;
+      height: 100%;
+    }
+    & .cardfaces .avatar + .avatar {
+      margin-left: calc(var(--u) * -2.4);
+      --seat: var(--cool);
+    }
+    & .bigbtn > .pulse {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+    }
+    & .sessions-go {
+      display: none; /* the Your games box has them */
+    }
+    & .actions .install-go {
+      display: none; /* in the footer */
+    }
+
+    /* Your games, and a friend's code. */
+    & .panels {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: calc(var(--u) * 1.8);
+    }
+    & .homefoot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 2px 24px;
+    }
+    & .homefoot .install-go {
+      display: inline-flex;
+      align-items: center;
+    }
+    & .online,
+    & .storage-note {
+      max-width: none;
+      font-size: 14px;
+    }
+  }
+  .panel {
+    min-width: 0;
+    padding: calc(var(--u) * 1.6) calc(var(--u) * 2);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--glass);
+  }
+  .panel header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    margin-bottom: 8px;
+  }
+  .panel h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .panel .note {
+    margin: 0;
+  }
+  .panel ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .panel li a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: rgba(10, 8, 30, 0.5);
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .panel li a:hover {
+    border-color: var(--cool);
+  }
+  .panel li .code {
+    flex: none;
+    margin-left: auto;
+    padding-left: 10px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .panel .joinform {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .panel .joinform label {
+    gap: 0;
+    margin: 0;
+    font-size: 0; /* the heading says it; the label is still read out */
+  }
+  .panel .joinform input {
+    width: 100%;
+    font-size: 16px;
+  }
+  .panel .joinform .error {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .panel .joinform button[type='submit'] {
+    margin: 0;
+  }
+
+  /* The picture: the board leaning back, a beaver behind each end of it. */
+  .homeart {
+    display: block;
+    position: relative;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, calc(var(--u) * 78));
+    aspect-ratio: 78 / 42;
+  }
+  .homeart > * {
+    position: absolute;
+  }
+  .ha-board {
+    inset: auto 3% 0;
+    transform: perspective(calc(var(--u) * 85)) rotateX(38deg);
+    transform-origin: bottom;
+  }
+  .ha-board svg {
+    display: block;
+    width: 100%;
+    border-radius: 3%;
+    box-shadow:
+      0 0 50px color-mix(in srgb, var(--mid) 60%, transparent),
+      0 24px 50px rgba(0, 0, 0, 0.5);
+  }
+  .ha-you,
+  .ha-them {
+    top: 0;
+    width: 30%;
+    animation: ha-bob 2.8s ease-in-out infinite;
+  }
+  .ha-you {
+    left: 14%;
+  }
+  .ha-them {
+    right: 14%;
+    animation-delay: -1.4s;
+  }
+  .ha-frame {
+    fill: color-mix(in srgb, var(--mid) 45%, var(--deep));
+    stroke: var(--mid);
+    stroke-width: 2;
+  }
+  .ha-felt {
+    fill: var(--deep);
+  }
+  .ha-hot {
+    fill: color-mix(in srgb, var(--hot) 42%, var(--deep));
+  }
+  .ha-cool {
+    fill: color-mix(in srgb, var(--cool) 34%, var(--deep));
+  }
+  .ha-c0 {
+    fill: var(--hot);
+  }
+  .ha-c1 {
+    fill: var(--cool);
+  }
+  .ha-c0,
+  .ha-c1 {
+    stroke: rgba(0, 0, 0, 0.45);
+    stroke-width: 2;
+  }
+  .ha-ring {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.45);
+    stroke-width: 2;
+  }
+  .ha-die {
+    fill: #fff;
+  }
+}
+/* Short laptop windows: tighter, and only the two latest games. */
+@media (min-width: 700px) and (min-height: 561px) and (max-height: 720px) {
+  #app.home:not(.finding) {
+    row-gap: 12px;
+    padding-top: 12px;
+    padding-bottom: 8px;
+  }
+  .home:not(.finding) .bigbtn {
+    min-height: 84px;
+    padding-block: 8px;
+  }
+  .panel {
+    padding-block: 8px 12px;
+  }
+  .panel header {
+    margin-bottom: 4px;
+  }
+  .panel li:nth-child(n + 3) {
+    display: none;
+  }
+}
+@keyframes ha-bob {
+  50% {
+    transform: translateY(-4%) rotate(1.5deg);
+  }
+}
+/* Upright tablets and narrow windows: the picture on top of everything, the cards' faces over their words. */
+@media (min-width: 700px) and (min-height: 561px) and (max-aspect-ratio: 11/10) {
+  #app.home:not(.finding) {
+    --u: clamp(7px, min(1.15vw, 0.7dvh), 17px);
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    align-content: space-evenly;
+    padding-top: var(--corner);
+  }
+  .home:not(.finding) {
+    & .brand {
+      align-items: center;
+      text-align: center;
+    }
+    & .whoami,
+    & .namebox {
+      justify-content: center;
+    }
+    & .bigbtn {
+      flex-direction: column;
+      text-align: center;
+    }
+    & .bigtxt {
+      align-items: center;
+    }
+    & .panels {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .homeart {
+    width: min(100%, calc(var(--u) * 54));
+  }
+  .panel ul {
+    grid-template-columns: 1fr;
+  }
+  .panel li:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ha-you,
+  .ha-them {
+    animation: none;
+  }
+  .home .bigbtn {
+    transition: none;
+  }
+}
+
 /* ---- Settings (settings.js) and the home page's corner buttons ---- */
 .corner {
   position: fixed;
@@ -2364,44 +2745,332 @@ button.avatar:disabled {
     0 0 0 1px var(--yellow),
     0 0 16px color-mix(in srgb, var(--yellow) 40%, transparent);
 }
-/* Dancing: arms up and down, head and tail wagging, on the party's beat (celebrate.js BEAT). */
+/* Dancing: a routine of twelve beats (--beat is celebrate.js BEAT), each part of the beaver with its
+   own moves in step with the others: 1-2 leaps with high kicks, 3-4 a pirouette, 5-6 disco points
+   and hips, 7-8 a full flip, 9-12 it turns around and shakes its tail. It starts at beat 5, so that
+   comes early. A chorus line ripples slightly (--n), and a finale is in double time. */
+.dance {
+  --beat: 0.46s;
+  --at: calc((-4 - var(--n, 0) * 0.12) * var(--beat));
+  transform-origin: 50% 60%;
+  animation: dance-body calc(12 * var(--beat)) ease-in-out var(--at) infinite;
+}
+.wild .dance {
+  --beat: 0.23s;
+}
+.dance g {
+  animation: 0s ease-in-out var(--at) infinite;
+}
 .dance .b-arm {
   transform-origin: 39px 94px;
-  animation: b-arm 0.46s ease-in-out infinite alternate;
+  animation-name: dance-arm;
+  animation-duration: calc(12 * var(--beat));
 }
 .dance .b-arm2 {
-  animation-delay: -0.23s;
+  animation-name: dance-arm2;
+}
+.dance .b-foot {
+  transform-origin: 45px 138px;
+  animation-name: dance-foot;
+  animation-duration: calc(12 * var(--beat));
+}
+.dance .b-foot2 {
+  transform-origin: 75px 138px;
+  animation-name: dance-foot2;
+  animation-duration: calc(12 * var(--beat));
+}
+.dance .b-top {
+  transform-origin: 60px 138px;
+  animation-name: dance-hips;
+  animation-duration: calc(2 * var(--beat));
 }
 .dance .b-head {
   transform-origin: 60px 82px;
-  animation: b-head 0.46s ease-in-out infinite alternate;
+  animation-name: dance-head;
+  animation-duration: calc(2 * var(--beat));
 }
 .dance .b-tail {
   transform-origin: 84px 134px;
-  animation: b-tail 0.23s ease-in-out infinite alternate;
+  animation-name: dance-tail;
+  animation-duration: var(--beat);
 }
-@keyframes b-arm {
-  from {
-    transform: rotate(35deg);
+/* It starts when the party does. */
+.gala:not(.party) .dance,
+.gala:not(.party) .dance g {
+  animation: none;
+}
+/* The shake: the back view swaps in for the last four beats, and bounces twice a beat. */
+.dance .b-rear {
+  opacity: 0;
+  animation-name: dance-rear;
+  animation-duration: calc(12 * var(--beat));
+}
+.dance .b-front {
+  animation-name: dance-front;
+  animation-duration: calc(12 * var(--beat));
+}
+.dance .b-rump {
+  transform-origin: 60px 116px;
+  animation-name: dance-shake;
+  animation-duration: 0.23s;
+}
+.dance .b-paddle {
+  transform-origin: 60px 118px;
+  animation-name: dance-paddle;
+  animation-duration: 0.23s;
+}
+@keyframes dance-rear {
+  0%,
+  66.66% {
+    opacity: 0;
   }
-  to {
-    transform: rotate(140deg);
+  66.67%,
+  99.99% {
+    opacity: 1;
   }
 }
-@keyframes b-head {
-  from {
-    transform: rotate(-9deg);
+@keyframes dance-front {
+  0%,
+  66.66% {
+    opacity: 1;
   }
-  to {
-    transform: rotate(9deg) translateY(2px);
+  66.67%,
+  99.99% {
+    opacity: 0;
   }
 }
-@keyframes b-tail {
-  from {
-    transform: rotate(-10deg);
+@keyframes dance-shake {
+  0%,
+  100% {
+    transform: translateY(5px) scale(1.16, 0.88);
   }
-  to {
-    transform: rotate(16deg);
+  50% {
+    transform: translateY(-7px) scale(0.98, 1.12);
+  }
+}
+@keyframes dance-paddle {
+  0%,
+  100% {
+    transform: scale(1.1, 1.05);
+  }
+  50% {
+    transform: scale(1.25, -0.75);
+  }
+}
+@keyframes dance-body {
+  0%,
+  100%,
+  8.33%,
+  16.67%,
+  33.33%,
+  66.67% {
+    transform: scale(1.14, 0.82); /* landing */
+  }
+  4% {
+    transform: translateY(-24%) rotate(-16deg) scale(0.94, 1.1);
+  }
+  12.67% {
+    transform: translateY(-24%) rotate(16deg) scale(0.94, 1.1);
+  }
+  19.33% {
+    transform: translateY(-10%) scale(-1, 1.08);
+  }
+  22.67% {
+    transform: translateY(-14%) scale(1, 1.1);
+  }
+  26% {
+    transform: translateY(-14%) scale(-1, 1.1);
+  }
+  30% {
+    transform: translateY(-8%) scale(1, 1.08);
+  }
+  37.33% {
+    transform: translateX(-9%) rotate(-11deg);
+  }
+  41.67% {
+    transform: translateX(9%) rotate(11deg);
+  }
+  46% {
+    transform: translateX(-9%) rotate(-11deg);
+  }
+  50.67% {
+    transform: scale(1.22, 0.7); /* winding up */
+  }
+  56% {
+    transform: translateY(-34%) rotate(170deg);
+  }
+  62% {
+    transform: translateY(-16%) rotate(360deg);
+  }
+  62.01% {
+    transform: translateY(-16%) rotate(0);
+  }
+  66.67%,
+  72%,
+  99.9% {
+    transform: translateY(5%) scale(1.12, 0.94);
+  }
+  78% {
+    transform: translate(-7%, 7%) scale(1.14, 0.9) rotate(-5deg);
+  }
+  89% {
+    transform: translate(7%, 7%) scale(1.14, 0.9) rotate(5deg);
+  }
+}
+/* The arms: 0 hangs down, 90 is straight out, 150 up. They stretch as they're flung. */
+@keyframes dance-arm {
+  0%,
+  100%,
+  8.33%,
+  16.67%,
+  50.67%,
+  66.67% {
+    transform: rotate(25deg);
+  }
+  4%,
+  12.67% {
+    transform: rotate(145deg) scale(1.45);
+  }
+  20%,
+  29.33% {
+    transform: rotate(155deg) scale(1.4);
+  }
+  33.33%,
+  41.67% {
+    transform: rotate(-20deg);
+  }
+  37.33%,
+  46% {
+    transform: rotate(140deg) scale(1.6);
+  }
+  56% {
+    transform: rotate(95deg) scale(1.55);
+  }
+  70%,
+  96% {
+    transform: rotate(-14deg) scale(1.1);
+  }
+}
+@keyframes dance-arm2 {
+  0%,
+  100%,
+  8.33%,
+  16.67%,
+  50.67%,
+  66.67% {
+    transform: rotate(25deg);
+  }
+  4%,
+  12.67% {
+    transform: rotate(100deg) scale(1.45);
+  }
+  20%,
+  29.33% {
+    transform: rotate(155deg) scale(1.4);
+  }
+  33.33%,
+  41.67% {
+    transform: rotate(140deg) scale(1.6);
+  }
+  37.33%,
+  46% {
+    transform: rotate(-20deg);
+  }
+  56% {
+    transform: rotate(95deg) scale(1.55);
+  }
+  70%,
+  80% {
+    transform: rotate(-14deg) scale(1.1);
+  }
+  85%,
+  95% {
+    transform: rotate(150deg) scale(1.5);
+  }
+}
+@keyframes dance-foot {
+  0%,
+  100%,
+  8.33%,
+  16.67%,
+  50.67%,
+  66.67% {
+    transform: none;
+  }
+  4% {
+    transform: translate(-22px, -20px) rotate(50deg);
+  }
+  37.33%,
+  46% {
+    transform: translate(-6px, -9px) rotate(20deg);
+  }
+  33.33%,
+  41.67% {
+    transform: none;
+  }
+  56% {
+    transform: translate(-16px, -8px) rotate(35deg);
+  }
+  70%,
+  96% {
+    transform: translateX(-7px);
+  }
+}
+@keyframes dance-foot2 {
+  0%,
+  100%,
+  8.33%,
+  16.67%,
+  37.33%,
+  46%,
+  50.67%,
+  66.67% {
+    transform: none;
+  }
+  12.67% {
+    transform: translate(22px, -20px) rotate(-50deg);
+  }
+  33.33%,
+  41.67% {
+    transform: translate(6px, -9px) rotate(-20deg);
+  }
+  56% {
+    transform: translate(16px, -8px) rotate(-35deg);
+  }
+  70%,
+  96% {
+    transform: translateX(7px);
+  }
+}
+@keyframes dance-hips {
+  0%,
+  100% {
+    transform: skewX(-7deg);
+  }
+  50% {
+    transform: skewX(7deg);
+  }
+}
+@keyframes dance-head {
+  0%,
+  50%,
+  100% {
+    transform: translateY(4px);
+  }
+  25% {
+    transform: rotate(-15deg);
+  }
+  75% {
+    transform: rotate(15deg);
+  }
+}
+@keyframes dance-tail {
+  0%,
+  100% {
+    transform: rotate(-22deg) scale(1.1);
+  }
+  50% {
+    transform: rotate(30deg) scale(1.25);
   }
 }
 
@@ -2566,16 +3235,84 @@ button.avatar:disabled {
   }
 }
 
-@media (orientation: landscape) and (max-height: 480px) {
+/* Phones on their side: height is what's short, so the chips and everything around the chat are
+   slim and the chat and game log get the room. The column also takes any width the board (as tall
+   as the screen) leaves over. */
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) and (max-height: 480px) {
+  .table {
+    grid-template-columns: minmax(0, 1fr) clamp(
+        262px,
+        100vw - 115dvh - 24px - env(safe-area-inset-left) - env(safe-area-inset-right),
+        360px
+      );
+    row-gap: 4px;
+  }
   .wager small {
-    display: none; /* a landscape phone: one line, so the chat still fits */
+    display: none; /* one line */
+  }
+  .wager {
+    padding-block: 0;
+  }
+  .topbar .iconbtn {
+    height: 36px;
+  }
+  .chip {
+    padding: 2px 8px;
+  }
+  .chip .avatar {
+    width: 40px;
+    height: 40px;
+    border-width: 2px;
+  }
+  .chip .name {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  .chip .score {
+    font-size: 18px;
+    line-height: 1.1;
+  }
+  .chip .clock {
+    top: 3px;
+  }
+  /* Yours: the reactions button at the end, the clock before it. */
+  .chip.me {
+    padding-right: 46px;
+  }
+  .chip.me .name::after {
+    content: none;
+  }
+  .chip.me .clock {
+    right: 46px;
+  }
+  .chip.me .who {
+    padding-right: 38px;
   }
   .chip.me .react-btn {
-    top: auto;
-    bottom: 2px;
-    transform: none;
-    width: 36px;
-    height: 36px;
+    right: 4px;
+    width: 38px;
+    height: 38px;
+  }
+  .chatpanel:not(.typing) {
+    padding: 2px 8px 5px;
+  }
+  .tabs button {
+    padding: 4px 10px;
+  }
+  /* The name and the message on one line. */
+  .chatlist li {
+    display: block;
+    width: fit-content;
+    max-width: 95%;
+    margin: 3px 0;
+    padding: 3px 9px;
+    overflow-wrap: anywhere;
+  }
+  .chatlist li.mine {
+    margin-left: auto;
+  }
+  .chatlist b {
+    margin-right: 6px;
   }
 }
 
@@ -2682,6 +3419,9 @@ button.avatar:disabled {
   justify-content: center;
   gap: min(2vh, 16px);
   padding-bottom: 5vh;
+}
+.backgammon .gala-middle:has(.tall) {
+  padding: 9vh 0 0; /* below the disco balls */
 }
 /* The word, across the screen: --w is the width it may take, per letter of the longest word. */
 .gala-words {
@@ -2818,21 +3558,49 @@ button.avatar:disabled {
 }
 .party .gala-dancer {
   opacity: 1;
+  animation: gala-enter 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+/* The star in a pulsing spotlight; on their own (a gammon) they strut from side to side. */
+.gala-dancer.star {
+  position: relative;
+  z-index: 1;
+}
+.gammon.party .gala-dancer.star {
   animation:
     gala-enter 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) backwards,
-    gala-hop 0.46s ease-in-out calc(var(--n) * -0.115s) infinite alternate;
+    gala-strut 7.36s ease-in-out infinite;
+}
+.gala-dancer.star::before {
+  content: '';
+  position: absolute;
+  inset: -22%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--yellow) 65%, transparent),
+    color-mix(in srgb, var(--hot) 30%, transparent) 45%,
+    transparent 70%
+  );
+  animation: gala-spot 0.92s ease-in-out infinite;
+}
+@keyframes gala-spot {
+  50% {
+    transform: scale(1.2);
+    opacity: 0.65;
+  }
+}
+@keyframes gala-strut {
+  25% {
+    transform: translateX(min(16vw, 60%));
+  }
+  75% {
+    transform: translateX(max(-16vw, -60%));
+  }
 }
 @keyframes gala-enter {
   from {
     translate: 0 60vh;
-  }
-}
-@keyframes gala-hop {
-  from {
-    transform: translateY(0) scale(1.05, 0.94) rotate(-4deg);
-  }
-  to {
-    transform: translateY(-13%) scale(0.96, 1.05) rotate(4deg);
   }
 }
 /* The cannons, rolled in at the bottom corners; .fire kicks one back. */
@@ -2895,46 +3663,50 @@ button.avatar:disabled {
     transform: rotate(var(--turn)) translateY(26%) scale(1.14, 0.8);
   }
 }
-/* A backgammon's disco ball, lowered in. */
+/* A backgammon's disco balls, lowered in on their cords (drawn by discoball.js, which leaves room
+   around each for its flares), and the light they throw over everything. */
 .gala-ball {
+  --ball: min(34vh, 38vw, 300px);
   position: absolute;
-  left: 3vw;
-  top: 0;
-  width: min(17vh, 20vw);
+  left: -1vw;
+  top: calc(var(--ball) * -0.02);
+  width: var(--ball);
   aspect-ratio: 1;
-  border-radius: 50%;
-  transform: translateY(-130%);
-  transition: transform 1s cubic-bezier(0.2, 1.3, 0.4, 1);
-  background:
-    radial-gradient(circle at 34% 28%, #fff 0, transparent 26%),
-    repeating-linear-gradient(0deg, rgba(10, 5, 40, 0.55) 0 2px, transparent 2px 12px),
-    repeating-linear-gradient(90deg, rgba(10, 5, 40, 0.55) 0 2px, transparent 2px 12px),
-    linear-gradient(120deg, var(--cool), #fff 35%, var(--hot) 60%, var(--mid));
-  background-size:
-    auto,
-    auto,
-    24px 100%,
-    auto;
-  box-shadow:
-    inset -10px -12px 30px rgba(10, 5, 40, 0.7),
-    0 0 50px color-mix(in srgb, var(--cool) 80%, transparent);
+  transform: translateY(-110%);
+}
+.gala-ball::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1.5px);
+  bottom: 84%;
+  width: 3px;
+  height: 100vh;
+  background: linear-gradient(90deg, #6f7aa8, #fff, #6f7aa8);
 }
 .gala-ball.right {
   left: auto;
-  right: 3vw;
+  right: -1vw;
+}
+.gala-ball canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .party .gala-ball {
-  transform: translateY(8%);
-  animation: gala-glitter 1.2s linear infinite;
+  transform: none;
 }
-@keyframes gala-glitter {
-  to {
-    background-position:
-      0 0,
-      0 0,
-      24px 0,
-      0 0;
-  }
+.gala-shine {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.party .gala-shine {
+  opacity: 1;
 }
 .gala-skip {
   position: absolute;
@@ -2958,6 +3730,7 @@ button.avatar:disabled {
 }
 .gala.dark .gala-middle,
 .gala.dark .gala-ball,
+.gala.dark .gala-shine,
 .gala.dark .gala-cannon,
 .dark .gala-rays,
 .dark .gala-laser {

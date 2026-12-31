@@ -155,6 +155,8 @@ export function createDrawer({ onSend, nameOf, mySeat, chat = true }) {
       h('span', {}, m.text),
     );
   const chatDown = () => (chatList.scrollTop = chatList.scrollHeight);
+  // The newest message stays in view when the room changes (e.g. the phone is turned).
+  new ResizeObserver(chatDown).observe(chatList);
 
   /** With chat or without (a game against the computer or a stranger): then it's just the game log. */
   function allowChat(on) {

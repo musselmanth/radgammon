@@ -9,6 +9,7 @@ import * as fx from './fx.js';
 import * as sound from './sound.js';
 import { h } from './dom.js';
 import { beaver } from './beavers.js';
+import { discoBalls } from './discoball.js';
 import { AVATARS } from '../shared/protocol.js';
 
 const BEAT = 460; // ms: the party's tempo, which everything fires on
@@ -82,6 +83,9 @@ export function celebrate({ size, avatar, amount, format, money = false, match =
       h('div', { class: 'gala-laser', style: `--n:${i}; --c:${colors[i % 4]}` }),
     ),
   );
+  // A backgammon's disco balls, and the light they throw over everything (discoball.js).
+  const balls = back ? [h('canvas'), h('canvas')] : [];
+  const shine = back ? h('canvas', { class: 'gala-shine' }) : null;
   const stage = h(
     'div',
     {
@@ -89,7 +93,7 @@ export function celebrate({ size, avatar, amount, format, money = false, match =
       role: 'status',
       'aria-label': `${back ? 'Backgammon' : 'Gammon'}! ${format(amount)}`,
     },
-    back ? [h('div', { class: 'gala-ball' }), h('div', { class: 'gala-ball right' })] : null,
+    balls.map((b, i) => h('div', { class: `gala-ball${i ? ' right' : ''}` }, b)),
     guns,
     h(
       'div',
@@ -99,9 +103,13 @@ export function celebrate({ size, avatar, amount, format, money = false, match =
       match ? h('div', { class: 'gala-match' }, match) : null,
       h('div', { class: 'gala-line' }, line),
     ),
+    shine,
     h('div', { class: 'gala-skip' }, 'Tap to skip'),
   );
   document.body.append(behind, stage);
+  const stopBalls = back
+    ? discoBalls(balls, shine, { colors, still: calm, fast: () => stage.classList.contains('wild') })
+    : null;
 
   // ---- Ending it ----
   let done = false;
@@ -116,6 +124,7 @@ export function celebrate({ size, avatar, amount, format, money = false, match =
       el.classList.add('out');
       setTimeout(() => el.remove(), 500);
     }
+    setTimeout(() => stopBalls?.(), 500);
   };
   const onKey = (e) => ['Escape', 'Enter', ' '].includes(e.key) && (e.preventDefault(), end());
   current = end;
@@ -214,6 +223,11 @@ export function celebrate({ size, avatar, amount, format, money = false, match =
         rocket();
         at(BEAT / 2, () => rocket());
         if (wild) rocket('willow');
+        if (b % 2 === 0) {
+          // Glitter off the star of the show.
+          const [x, y] = fx.centre(stage.querySelector('.star'));
+          fx.sparks(x, y, { colors, count: 30, speed: 420, size: 16, life: 0.9, even: true });
+        }
         if (b % 4 === 3) {
           fx.confetti(wild ? 220 : 160, colors, pick(['paper', money ? 'bill' : 'checker']));
           const [x, y] = fx.centre(words);
