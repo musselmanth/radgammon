@@ -1,7 +1,7 @@
 // The connection to a session: a WebSocket that reconnects by itself (with backoff) and sends
 // 'hello' with the saved token each time, so the server resends the full state. See
 // shared/protocol.js for the messages.
-import { savedSession, savedName } from './store.js';
+import { savedSession, savedName, savedAvatar } from './store.js';
 import { pushSubscription } from './notify.js';
 
 const PING_MS = 25_000;
@@ -42,6 +42,7 @@ export function connect(code, { onMessage, onStatus }) {
           type: 'hello',
           token: savedSession(code)?.token ?? null,
           name: savedName() || null,
+          avatar: savedAvatar(),
           // For turn notifications: whether the page is showing, and this device's subscription.
           visible: document.visibilityState === 'visible',
           push: pushSubscription(),

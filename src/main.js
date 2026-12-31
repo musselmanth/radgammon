@@ -5,8 +5,17 @@
 import './styles.css';
 import { applyTheme } from './themes.js';
 import { createSession } from './net.js';
-import { savedSessions, endedSessions, saveSession, savedName, saveName, forgetSession } from './store.js';
+import {
+  savedSessions,
+  endedSessions,
+  saveSession,
+  savedName,
+  saveName,
+  forgetSession,
+  savedAvatar,
+} from './store.js';
 import { h, ask, tell, sheet } from './dom.js';
+import { beaver, avatarSheet } from './beavers.js';
 import { registerServiceWorker, installWay, onInstallChange } from './pwa.js';
 import { installSheet } from './install.js';
 import { fullscreenButton } from './fullscreen.js';
@@ -619,6 +628,16 @@ function homeScreen() {
   // The name: shown as "Playing as Ann [Edit]" once saved; Edit opens a box with Save. Until a
   // name is saved, the box is open and the buttons wait.
   const nameBox = h('div', { class: 'namebox' });
+  // Your beaver, next to it: tap to pick another.
+  const avatar = h('button', {
+    type: 'button',
+    class: 'avatar big',
+    'aria-label': 'Pick your beaver',
+    title: 'Pick your beaver',
+    onclick: () => avatarSheet(drawAvatar),
+  });
+  const drawAvatar = () => avatar.replaceChildren(beaver(savedAvatar()));
+  drawAvatar();
   function showName() {
     const n = cleanName(savedName());
     if (!n) return editName();
@@ -688,7 +707,7 @@ function homeScreen() {
         { class: 'tagline' },
         'Backgammon with a friend, someone new or the computer. Free, no accounts.',
       ),
-      nameBox,
+      h('div', { class: 'whoami' }, avatar, nameBox),
       error,
     ),
     h(

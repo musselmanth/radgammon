@@ -13,7 +13,7 @@
 // glance, exactly like wildbg's own engine; Medium and Easy score at a glance only, with some random
 // noise added so they make mistakes (a little / a lot). The doubling cube, taking and accepting a
 // resignation use the same estimates with standard rules of thumb.
-import { legalPlays, playsAfter, applyMove, clonePos, gameResult } from '../../shared/rules.js';
+import { legalPlays, playsAfter, applyMove, clonePos, gameResult, mostToWin } from '../../shared/rules.js';
 
 export const LEVELS = {
   easy: { label: 'Easy', ahead: false, noise: 0.15, cubeNoise: 0.25 },
@@ -318,24 +318,6 @@ export function shouldBeaver(engine, g, p, level, { rng = Math.random } = {}) {
   const L = LEVELS[level] ?? LEVELS.medium;
   const e = equity(engine.onRoll(g.pos, 1 - p, L.ahead)) + L.cubeNoise * gauss(rng);
   return e < -0.15;
-}
-
-/**
- * The most `winner` can still win from `pos`, in game values: 1 once the other side has borne a
- * checker off (no gammon); 2 when they can't be backgammoned any more (the race is on and none
- * of theirs is on the bar or in the winner's home board); else 3.
- */
-export function mostToWin(pos, winner) {
-  const mine = pos[winner];
-  const theirs = pos[1 - winner];
-  if (theirs[0] > 0) return 1;
-  const back = (side) => {
-    for (let i = 25; i >= 1; i--) if (side[i] > 0) return i;
-    return 0;
-  };
-  const contact = back(mine) + back(theirs) > 25; // someone still has to get past the other
-  if (contact || theirs[25] > 0 || theirs.slice(19, 25).some((n) => n > 0)) return 3;
-  return 2;
 }
 
 /**

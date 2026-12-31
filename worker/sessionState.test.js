@@ -6,6 +6,7 @@ import {
   act,
   ready,
   rename,
+  setAvatar,
   logEvents,
   LOG_KEEP,
   tick,
@@ -183,8 +184,8 @@ describe('seats', () => {
     expect(v.game.plays).toBeUndefined();
     expect(v.you).toBe(1);
     expect(v.seats).toEqual([
-      { name: 'Ann', connected: true },
-      { name: 'Bob', connected: false },
+      { name: 'Ann', avatar: null, connected: true },
+      { name: 'Bob', avatar: null, connected: false },
     ]);
     expect(v.chat).toBeUndefined();
   });
@@ -236,18 +237,46 @@ describe('game actions and scoring', () => {
   it('reports the match winner', () => {
     const opts = { now: T0, rng: Math.random };
     let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
-    s = act(s, 1, { type: 'resign', level: 3 }, opts).session;
-    const r = act(s, 0, { type: 'accept-resign' }, opts);
+    const r = act(s, 1, { type: 'resign', level: 3 }, opts); // (settles at once: nothing better to win)
     expect(r.events).toContainEqual({ type: 'match-won', player: 0 });
     expect(r.session.lastMatchWinner).toBe(0);
     expect(r.session.series.matchesWon).toEqual([1, 0]);
   });
 
+  it('a resignation the other player could still do better than waits for their answer', () => {
+    const opts = { now: T0, rng: Math.random };
+    const s = act(opened(seated(), 6, 1), 1, { type: 'resign', level: 2 }, opts).session;
+    expect(s.game.resign).toEqual({ from: 1, level: 2 });
+    expect(act(s, 0, { type: 'reject-resign' }, opts).session.game.phase).toBe('moving');
+  });
+
+  it('a resignation for all there is to win is accepted at once', () => {
+    const opts = { now: T0, rng: Math.random };
+    const resigns = (s, level) => act(s, 1, { type: 'resign', level }, opts);
+    // The most a game can bring.
+    const r = resigns(opened(seated(), 6, 1), 3);
+    expect(r.events.map((e) => e.type)).toEqual(['resign-offer', 'resign-accepted']);
+    expect(r.session.game.result).toMatchObject({ winner: 0, points: 3, resignedAs: 'backgammon' });
+    expect(r.session.series.points).toEqual([3, 0]);
+    // Jacoby with the cube in the middle: any win is a single.
+    const money = { mode: 'money', stake: 10, bankroll: 200 };
+    expect(resigns(opened(seated(money), 6, 1), 1).session.game.phase).toBe('over');
+    const gammons = opened(seated({ ...money, jacoby: false }), 6, 1);
+    expect(resigns(gammons, 1).session.game.phase).toBe('moving');
+    // All the money the player resigning has left.
+    gammons.series.balance = [390, 10];
+    expect(resigns(gammons, 1).session.lastMatchWinner).toBe(0);
+    // The match.
+    const match = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
+    expect(resigns(match, 1).session.game.phase).toBe('moving');
+    match.series.points = [2, 0];
+    expect(resigns(match, 1).session.lastMatchWinner).toBe(0);
+  });
+
   it('rematch: the guest asks, the host chooses the format, the guest accepts it, then it starts', () => {
     const opts = { now: T0, rng: Math.random };
     let s = opened(seated({ mode: 'match', matchLength: 3, timer: 30 }), 6, 1);
-    s = act(s, 1, { type: 'resign', level: 3 }, opts).session;
-    s = act(s, 0, { type: 'accept-resign' }, opts).session; // Ann wins the match
+    s = act(s, 1, { type: 'resign', level: 3 }, opts).session; // Ann wins the match
     expect(s.series.points).toEqual([3, 0]); // the final score stays up until the rematch starts
     // The guest asks first: no game yet, the host still has to choose.
     s = ready(s, 1, opts).session;
@@ -279,8 +308,7 @@ describe('game actions and scoring', () => {
   it('rematch: the host proposes first, and it waits for the guest', () => {
     const opts = { now: T0, rng: Math.random };
     let s = opened(seated({ mode: 'match', matchLength: 3 }), 6, 1);
-    s = act(s, 0, { type: 'resign', level: 3 }, opts).session;
-    s = act(s, 1, { type: 'accept-resign' }, opts).session; // Bob wins the match
+    s = act(s, 0, { type: 'resign', level: 3 }, opts).session; // Bob wins the match
     s = ready(s, 0, { ...opts, options: { mode: 'tally' } }).session;
     expect(s.game.phase).toBe('over');
     expect(viewFor(s, 1, NONE, T0).proposal).toEqual({
@@ -293,6 +321,18 @@ describe('game actions and scoring', () => {
     s = ready(s, 1, opts).session;
     expect(s.game.phase).toBe('opening');
     expect(s.series.mode).toBe('tally');
+  });
+});
+
+describe('avatars', () => {
+  it('are set on joining or later, shown to both, and only ones we have', () => {
+    let s = createSession({ code: 'ABCDEF', name: 'Ann', options: {}, token: 'a', now: T0 });
+    s = join(s, { seat: 1, name: 'Bob', avatar: 'punk', token: 'b', connected: NONE, now: T0 });
+    expect(viewFor(s, 0, NONE, T0).seats.map((x) => x.avatar)).toEqual([null, 'punk']);
+    s = setAvatar(s, 0, 'miami');
+    expect(viewFor(s, 1, NONE, T0).seats[0].avatar).toBe('miami');
+    expect(setAvatar(s, 0, '<svg>')).toBe(s);
+    expect(setAvatar(s, 0, undefined)).toBe(s); // an older page doesn't send one
   });
 });
 

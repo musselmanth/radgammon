@@ -294,7 +294,8 @@ export class Games extends DurableObject {
         const preview = free >= 0 ? S.viewFor(s, free, connected, now) : null;
         return send(ws, { type: 'seats', seats: S.seatsInfo(s, connected), preview });
       }
-      const renamed = S.rename(s, found, msg.name); // they may have changed their name
+      // They may have changed their name or avatar.
+      const renamed = S.setAvatar(S.rename(s, found, msg.name), found, msg.avatar);
       if (renamed !== s) await this.save(code, renamed);
       return this.seat(ws, code, found, msg.token, undefined, msg);
     }
@@ -302,7 +303,14 @@ export class Games extends DurableObject {
     if (msg.type === 'join') {
       if (seat !== null) throw new S.SessionError('Already seated');
       const token = randomToken();
-      let next = S.join(s, { seat: msg.seat, name: msg.name, token, connected: this.connected(code), now });
+      let next = S.join(s, {
+        seat: msg.seat,
+        name: msg.name,
+        avatar: msg.avatar,
+        token,
+        connected: this.connected(code),
+        now,
+      });
       const started = !s.game && next.game;
       if (started) next = S.logEvents(next, [{ type: 'new-game', gameNo: next.gameNo }]);
       await this.save(code, next);
@@ -322,6 +330,12 @@ export class Games extends DurableObject {
         // Whether the player's page is showing (a hidden one gets turn notifications).
         ws.serializeAttachment({ ...ws.deserializeAttachment(), hidden: !msg.visible });
         return;
+      }
+      case 'avatar': {
+        const next = S.setAvatar(s, seat, msg.avatar);
+        if (next === s) return;
+        await this.save(code, next);
+        return this.broadcast(code, [{ type: 'presence' }]);
       }
       case 'push': {
         return this.subscribe(code, seat, msg.subscription);

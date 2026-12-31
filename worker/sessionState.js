@@ -8,11 +8,12 @@
  * Functions that change the session take it plus `now` (ms) and return a new copy; they throw a
  * SessionError (or a RuleError from shared/game.js) for anything not allowed.
  */
-import { newGame, apply, timeout, forfeit, RuleError } from '../shared/game.js';
+import { newGame, apply, timeout, forfeit, resignSettles, worth, RuleError } from '../shared/game.js';
 import { other, isCompletePlay } from '../shared/rules.js';
-import { newSeries, recordGame, changeFormat, cubeLimit } from '../shared/series.js';
+import { newSeries, recordGame, changeFormat, cubeLimit, winsItAll } from '../shared/series.js';
 import {
   cleanName,
+  cleanAvatar,
   cleanChat,
   cleanOptions,
   stripGame,
@@ -111,7 +112,7 @@ export function seatsInfo(s, connected) {
  * browser) only while nobody is connected to it; the claimer keeps that seat's name and the old
  * browser's token stops working. Starts the first game once both seats are filled.
  */
-export function join(session, { seat, name, token, connected, now }) {
+export function join(session, { seat, name, avatar, token, connected, now }) {
   notEnded(session);
   const s = structuredClone(session);
   if (seat !== 0 && seat !== 1) fail('Pick a seat');
@@ -126,6 +127,8 @@ export function join(session, { seat, name, token, connected, now }) {
     if (!n) fail('Enter your name');
     s.seats[seat] = { name: n, token };
   }
+  const look = cleanAvatar(avatar);
+  if (look) s.seats[seat].avatar = look;
   s.lastActive = now;
   if (!s.game && s.seats[0] && s.seats[1]) startGame(s, now);
   return s;
@@ -166,6 +169,15 @@ export function rename(session, seat, name) {
   if (!n || !session.seats[seat] || session.seats[seat].name === n) return session;
   const s = structuredClone(session);
   s.seats[seat].name = n;
+  return s;
+}
+
+/** Set seat `seat`'s avatar. Returns the session, unchanged when it's the same or not one we have. */
+export function setAvatar(session, seat, avatar) {
+  const a = cleanAvatar(avatar);
+  if (!a || !session.seats[seat] || session.seats[seat].avatar === a) return session;
+  const s = structuredClone(session);
+  s.seats[seat].avatar = a;
   return s;
 }
 
@@ -279,7 +291,11 @@ function afterGameChange(s, events, now, extraMs = 0) {
   updateClock(s, now, extraMs);
 }
 
-/** A game action by `seat` (see shared/game.js apply). Returns { session, events }. */
+/**
+ * A game action by `seat` (see shared/game.js apply). A resignation that gives the other player all
+ * they could still win (the most this game can bring, or the whole match) is accepted for them
+ * straight away: there'd be nothing to play on for. Returns { session, events }.
+ */
 export function act(session, seat, action, { now, rng }) {
   notEnded(session);
   if (!session.game) fail('Waiting for the other player to join');
@@ -291,6 +307,18 @@ export function act(session, seat, action, { now, rng }) {
   s.lastActive = now;
   (s.timeouts ??= [0, 0])[seat] = 0; // they're here: their run of timeouts is over
   const events = r.events;
+  const offer = action.type === 'resign' ? s.game.resign : null;
+  if (offer) {
+    const winner = other(seat);
+    if (
+      resignSettles(s.game, winner, offer.level) ||
+      winsItAll(s.series, winner, worth(s.game, offer.level))
+    ) {
+      const done = apply(s.game, winner, { type: 'accept-resign' }, rng);
+      s.game = done.game;
+      events.push(...done.events);
+    }
+  }
   afterGameChange(s, events, now, replayMs(events)); // clocks wait for forced moves to be shown
   return { session: s, events };
 }
@@ -495,7 +523,9 @@ export function viewFor(s, seat, connected, now) {
     you: seat,
     options: s.options,
     matched: !!s.matched,
-    seats: s.seats.map((x, i) => (x ? { name: x.name, connected: connected[i] } : null)),
+    seats: s.seats.map((x, i) =>
+      x ? { name: x.name, avatar: x.avatar ?? null, connected: connected[i] } : null,
+    ),
     game: stripGame(s.game),
     gameNo: s.gameNo,
     series: s.series,

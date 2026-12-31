@@ -10,11 +10,10 @@ import {
   shouldTake,
   shouldBeaver,
   acceptResign,
-  mostToWin,
   equity,
 } from './engine.js';
 import { botStep, pointsNeeded, stillValid } from './driver.js';
-import { startPosition } from '../../shared/rules.js';
+import { startPosition, mostToWin } from '../../shared/rules.js';
 import { newGame } from '../../shared/game.js';
 import * as S from '../../worker/sessionState.js';
 

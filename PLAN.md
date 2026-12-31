@@ -24,7 +24,10 @@ This file records what was decided and why, and tracks the build phases. Update 
 - Doubling cube: offered only before rolling, by the owner or either player when centered; take or
   drop; drop = doubler wins the current value; max 64.
 - Scoring: single 1, gammon 2, backgammon 3, times the cube. Resign at 1/2/3 times the cube, the
-  opponent accepts or rejects.
+  opponent accepts or rejects. A resignation that already gives them the most they could still win
+  (rules.js mostToWin and the Jacoby rule, or it wins the match or all the money) is accepted for
+  them at once: there's nothing to play on for (decided 2026-12-30). Doubling first doesn't count as
+  a better outcome, since the other player would just drop.
 - Jacoby rule and beavers only in money games (options, below). Not included: raccoons,
   automatic doubles.
 
@@ -49,6 +52,8 @@ This file records what was decided and why, and tracks the build phases. Update 
   like the real thing. Saying it's not real money is kept to one quiet line under the stakes when
   choosing it ("Virtual money — nothing real is won or lost.") and in the matchmaking sheet's note;
   nowhere else (decided 2026-12-08).
+  By the players, a bar shows what the game is being played for with the cube where it is ("Playing
+  for $20 · gammon $40 · backgammon $60", capped at what a player has left; "Doubled: $40 if taken").
   Options, each with an ⓘ: **Jacoby rule** (default on: gammons count only once the cube has
   been turned) and **Beavers** (default on: a player who's doubled may take and redouble at once
   to 4x, keeping the cube; the card shows Take / Beaver / Drop). The computer beavers when it's
@@ -130,9 +135,16 @@ This file records what was decided and why, and tracks the build phases. Update 
     "PRIME!", sparks, a sweep into a chord. Shutting the opponent out: "SHUT OUT!" and a stab.
   - The cube taken: a ring and sparks. Your turn: your chip pulses. "YOU GO FIRST" after the
     opening roll. A score going up pops.
-  - Winning: flash, confetti and fireworks (more for a gammon/backgammon, most for a match), a
-    whoosh and bass drop under the fanfare and a glitter cascade for big wins. The loser gets the
-    gentle notes only.
+  - Winning: flash, confetti and fireworks (most for a match), a whoosh and bass drop under the
+    fanfare and a glitter cascade for a match. The loser gets the gentle notes only.
+  - **Winning a gammon or backgammon** (src/celebrate.js; also when it's resigned, or forfeited, as
+    one; decided 2026-12-30: over the top on purpose, "if you think it's too much it's not enough"):
+    a full-screen show for the winner. GAMMON! slams in letter by letter (stacked on tall screens, so
+    it's huge), then cannons, fireworks, confetti, raining checkers (dollar bills in money games),
+    lasers, a synth party on the beat, a crowd, the winner's beaver dancing and the amount counting
+    up (~10 s). A backgammon (~19 s) adds BACK, two more cannons, disco balls, a chorus line of
+    beavers, a blackout as if it were over, and a second, bigger finale. A tap skips it. Full-screen
+    flashes are kept well under three a second. Slow devices get fewer particles as it runs.
   With 3D, hits, bear-offs and doubles fire when the checker lands or the dice stop (scene3d.js
   sends 'radgammon:fx'); without it, from the game events. Reduced motion: fewer particles, no
   shake, flash, rings or fireworks.
@@ -150,6 +162,14 @@ This file records what was decided and why, and tracks the build phases. Update 
   appear in the chat. The emoji pops in a speech bubble next to the sender's name on both screens,
   then floats away (like emotes by player avatars in Catan Universe).
   Set: 😎 😤 😔 😍 😱 🙏 🍀 😂 👏 🐌 🔥 🤦 🖕
+
+**Beavers** (src/beavers.js, decided 2026-12-30)
+
+- Every player is a cute beaver in an 80s outfit, twelve to pick from (aerobics, hair metal, punk,
+  roller disco...), drawn as flat inline SVG. Tap your beaver by your name on the home page or on
+  your chip in the game (or Change your beaver in the ⋯ menu); the other player sees it change live.
+  The computer is a robot beaver. Until you pick, you get a random one. The choice syncs like the
+  settings; the server only stores its id (shared/protocol.js AVATARS).
 
 **Look: 80s new wave, like Parcels, not overdone**
 

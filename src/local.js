@@ -7,7 +7,8 @@
 import * as S from '../worker/sessionState.js';
 import { botStep, stillValid } from './bot/driver.js';
 import { LEVELS } from './bot/engine.js';
-import { TIE_PAUSE_MS } from '../shared/protocol.js';
+import { TIE_PAUSE_MS, BOT_AVATAR } from '../shared/protocol.js';
+import { savedAvatar } from './store.js';
 
 const KEY = 'radgammon.cpu'; // { session, level }
 export const BOT = 1; // the computer's seat
@@ -86,6 +87,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export function connectLocal({ onMessage, onStatus }) {
   const saved = savedLocal();
   let session = saved?.session ?? null;
+  if (session) session = S.setAvatar(S.setAvatar(session, 0, savedAvatar()), BOT, BOT_AVATAR);
   const brain = createBrain(saved?.level ?? 'medium');
   let version = 0; // bumped on every change, so a computer turn in progress notices the player acting
   let closed = false;
@@ -131,6 +133,10 @@ export function connectLocal({ onMessage, onStatus }) {
       session = r.session;
       store({ session, level: saved.level });
       return deliver({ type: 'chat', message: r.message });
+    }
+    if (msg.type === 'avatar') {
+      session = S.setAvatar(session, seat, msg.avatar);
+      return changed([{ type: 'presence' }]);
     }
     if (msg.type === 'react') {
       session = S.react(session, seat, msg.emoji, { now });

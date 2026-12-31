@@ -28,6 +28,7 @@ import {
   sameMove,
   gameResult,
   standing,
+  mostToWin,
   other,
   CHECKERS,
   OFF,
@@ -103,6 +104,25 @@ export function canBeaver(g, p) {
  * times the cube, and with Jacoby only a single while the cube hasn't been turned.
  */
 export const worth = (g, multiplier) => (g.jacoby && g.cube.value === 1 ? 1 : multiplier) * g.cube.value;
+
+/**
+ * Whether a resignation at `level` already gives `winner` the most this game could still bring them
+ * (they can't force more by doubling: the other player would just drop). Moves the winner could
+ * still take back don't count.
+ */
+export function resignSettles(g, winner, level) {
+  const pos = g.phase === 'moving' && g.turn === winner ? g.turnStart : g.pos;
+  return worth(g, level) >= worth(g, mostToWin(pos, winner));
+}
+
+/**
+ * How big a finished game's win was: 'single', 'gammon' or 'backgammon', also when it was resigned
+ * or forfeited as one (a dropped double is a single).
+ */
+export function winSize(result) {
+  const kind = result.resignedAs ?? result.forfeitAs ?? result.kind;
+  return kind === 'gammon' || kind === 'backgammon' ? kind : 'single';
+}
 
 /** The legal next single moves for the player on turn (empty outside the moving phase). */
 export function legalNext(g) {

@@ -1,11 +1,13 @@
 // The big moments of a game, made to feel good: hits, doubles, bearing off, making a home point, a
 // prime, shutting the opponent out, the cube being taken, your turn, scoring and winning. Each gets
-// effects (fx.js) and sounds (sound.js), bigger when it's yours. With 3D on, hits, bear-offs and
+// effects (fx.js) and sounds (sound.js), bigger when it's yours; winning a gammon or backgammon gets a
+// whole show (celebrate.js). With 3D on, hits, bear-offs and
 // doubles fire when the 3D layer says the checker landed or the dice stopped ('radgammon:fx' from
 // scene3d.js); without it, straight from the game events.
 import * as fx from './fx.js';
 import * as sound from './sound.js';
 import { has3d } from './gfx.js';
+import { celebrate, stopCelebration } from './celebrate.js';
 import { OFF } from '../shared/rules.js';
 
 /** The longest run of points (1..24) where player p has two or more checkers: 6 is a prime. */
@@ -239,9 +241,16 @@ export function createMoments({ me, game, board, chips }) {
     }
   }
 
-  /** The game was won by `winner` (for `points`); `match` when it also won the match. */
-  function won(winner, { big = false, match = false } = {}) {
+  let closed = false;
+
+  /**
+   * The game was won by `winner`; `match` when that also won the match. `show`: for a gammon or
+   * backgammon, what celebrate() needs, and the winner gets the show instead.
+   */
+  function won(winner, { big = false, match = false, show = null } = {}) {
     if (winner !== me()) return;
+    // (The last checker is still sliding into the tray.)
+    if (show) return later(600, () => !closed && celebrate({ ...show, shake: wrap() }));
     later(350, () => {
       fx.flash(fx.seatColor(me()), 0.3);
       fx.confetti(match ? 260 : big ? 200 : 130);
@@ -265,6 +274,10 @@ export function createMoments({ me, game, board, chips }) {
       celebrated = new Set();
       lastRun = g ? longestRun(g.pos, me()) : null;
     },
-    close: () => window.removeEventListener('radgammon:fx', onFx),
+    close() {
+      closed = true;
+      stopCelebration();
+      window.removeEventListener('radgammon:fx', onFx);
+    },
   };
 }

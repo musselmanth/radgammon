@@ -5,13 +5,14 @@
 // the computer (`local`) talks to local.js instead, in the browser, with the same messages.
 import { connect } from './net.js';
 import { connectLocal } from './local.js';
-import { saveSession, forgetSession, savedName, saveName, pref, setPref } from './store.js';
+import { saveSession, forgetSession, savedName, saveName, savedAvatar, pref, setPref } from './store.js';
 import { h, icon, popover, sheet, ask } from './dom.js';
 import { createBoard } from './board.js';
 import { createDrawer } from './drawer.js';
 import { openScoreboard } from './scoreboard.js';
 import { createMoments } from './moments.js';
-import { banner } from './fx.js';
+import { beaver, beaverName, avatarSheet } from './beavers.js';
+import * as fx from './fx.js';
 import * as sound from './sound.js';
 import { keepAwake, installWay } from './pwa.js';
 import { fullscreenButton } from './fullscreen.js';
@@ -19,6 +20,7 @@ import { openSettings } from './settings.js';
 import { installSheet } from './install.js';
 import {
   cleanName,
+  AVATARS,
   restoreGame,
   REACTIONS,
   TIMEOUTS_TO_FORFEIT,
@@ -28,13 +30,14 @@ import {
   TIE_PAUSE_MS,
   isReplayed,
 } from '../shared/protocol.js';
-import { dollars, scoreText } from '../shared/series.js';
+import { dollars, scoreText, moneyFor } from '../shared/series.js';
 import {
   apply,
   newGame,
   canDouble,
   canBeaver,
   worth,
+  winSize,
   canConfirm,
   canUndo,
   legalNext,
@@ -110,6 +113,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
   const chips = [chip(0), chip(1)];
   const status = h('p', { class: 'status' });
   const players = h('div', { class: 'players' });
+  const wagerEl = h('div', { class: 'wager' }); // money games: what's being played for right now
   const board = createBoard({
     onMoves: (moves) => {
       for (const m of moves) act({ type: 'move', from: m.from, to: m.to, die: m.die }, true);
@@ -209,15 +213,26 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       icon('smile'),
     );
     parts.react.addEventListener('click', () => popover(parts.react, reactionPicker));
+    // Their beaver; tap yours to change it.
+    parts.avatar = h('button', { class: 'avatar', disabled: true, onclick: () => changeAvatar() });
     parts.el = h(
       'div',
       { class: `chip p${seat}` },
+      parts.avatar,
       h('div', { class: 'who' }, parts.dot, parts.name, parts.bubbles),
       h('div', { class: 'nums' }, parts.score, parts.pips, parts.clock),
       parts.react,
     );
     return parts;
   }
+
+  /** Pick another beaver; the other player sees it straight away. */
+  function changeAvatar() {
+    avatarSheet((avatar) => conn.send({ type: 'avatar', avatar }));
+  }
+
+  /** Seat p's avatar; one of their own for players on an older version, who don't have one. */
+  const avatarOf = (p) => state.seats[p]?.avatar ?? AVATARS[p * 5 + 2];
 
   // ---- Talking to the server ----
 
@@ -366,7 +381,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
           saveName(n);
           error.textContent = '';
           submit.disabled = true; // until the server welcomes us (or refuses)
-          conn.send({ type: 'join', seat, name: n });
+          conn.send({ type: 'join', seat, name: n, avatar: savedAvatar() });
         },
       },
       h('p', { class: 'note' }, `${host} invited you to a game of backgammon.`),
@@ -405,7 +420,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     const empty = seats.findIndex((s) => !s.name);
     const saved = cleanName(savedName());
     if (empty >= 0 && saved && history.state?.join)
-      return conn.send({ type: 'join', seat: empty, name: saved });
+      return conn.send({ type: 'join', seat: empty, name: saved, avatar: savedAvatar() });
     if (empty >= 0 && (preview || previewing)) {
       // The table as it'll be (the inviter's name, the board), with the name prompt over it.
       // (Later seat updates come without a preview: keep the one we have.)
@@ -433,7 +448,11 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
             'button',
             {
               class: 'primary',
-              onclick: () => conn.send({ type: 'join', seat: s.i, name: savedName() || undefined }),
+              onclick: () =>
+                conn.send({
+                  ...{ type: 'join', seat: s.i, name: savedName() || undefined },
+                  avatar: savedAvatar(),
+                }),
             },
             s.name,
           ),
@@ -559,8 +578,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     // Opponent first: matches the board (their side at the top) in the landscape sidebar. Only
     // when the order is wrong: re-inserting the chips restarts their animations (a reaction
     // bubble would pop in again on every update).
-    if (players.firstElementChild !== chips[opp].el || players.lastElementChild !== chips[me].el)
-      players.replaceChildren(chips[opp].el, chips[me].el);
+    if (players.children[0] !== chips[opp].el || players.children[1] !== chips[me].el)
+      players.replaceChildren(chips[opp].el, chips[me].el, wagerEl);
     for (const p of [0, 1]) {
       const c = chips[p];
       const seat = st.seats[p];
@@ -572,6 +591,15 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       c.dot.className = `dot${seat?.connected ? ' on' : ''}`;
       c.dot.title = seat?.connected ? 'Connected' : 'Not connected';
       c.name.textContent = seat ? seat.name : previewing && p === me ? '' : 'Waiting…'; // (you) follows
+      const look = previewing && p === me ? savedAvatar() : seat ? avatarOf(p) : null;
+      if (c.avatar.dataset.id !== String(look)) {
+        c.avatar.dataset.id = String(look);
+        c.avatar.replaceChildren(...(look ? [beaver(look)] : []));
+      }
+      const mine = p === me && !previewing;
+      c.avatar.disabled = !mine;
+      c.avatar.title = mine ? 'Change your beaver' : look ? beaverName(look) : '';
+      c.avatar.setAttribute('aria-label', c.avatar.title);
       // A score going up pops (not on the first draw, or when a rematch starts it afresh: scores
       // only really go up as a game ends).
       const now = series.mode === 'money' ? series.balance[p] : series.points[p];
@@ -588,6 +616,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
             : 'Points';
       c.pips.textContent = game ? `${pipCount(game.pos, p)} pips` : '';
     }
+    drawWager();
     status.textContent = statusText();
     for (const p of [0, 1]) chips[p].react.hidden = p !== me || previewing;
     const gm = game;
@@ -652,7 +681,7 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     if (e.type === 'opening-tie') {
       const v = g?.openingTie?.[0];
       // Once the dice have landed; the Roll button comes back as it fades (holdRoll).
-      banner(el, 'Tie!', v ? `You both rolled ${v}: roll again` : 'Roll again', { delay: 1000, life: 2 });
+      fx.banner(el, 'Tie!', v ? `You both rolled ${v}: roll again` : 'Roll again', { delay: 1000, life: 2 });
     } else if (
       e.type === 'roll' &&
       g?.phase === 'moving' &&
@@ -661,11 +690,54 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       !legalNext(g).length
     ) {
       // After the dice land.
-      banner(el, 'No moves', `${who(e.player)} can't play ${g.dice.join('-')}`, { delay: 1000 });
+      fx.banner(el, 'No moves', `${who(e.player)} can't play ${g.dice.join('-')}`, { delay: 1000 });
     } else if (e.type === 'skip' && e.player === state.you) {
       // Only for the one shut out: the other gets the "SHUT OUT!" celebration (moments.js) instead.
-      banner(el, 'No moves', 'You are shut out: turn skipped');
+      fx.banner(el, 'No moves', 'You are shut out: turn skipped');
     }
+  }
+
+  /**
+   * Money games: what this game is being played for with the cube where it is, by the players:
+   * "$20", and what a gammon and backgammon would bring. It pops when the stakes go up.
+   */
+  function drawWager() {
+    const { series, you: me } = state;
+    const money = series.mode === 'money';
+    wagerEl.hidden = !money;
+    table.classList.toggle('money', money);
+    if (!money) return;
+    const g = game;
+    const b = (n) => h('b', {}, dollars(n));
+    const cube = g?.cube.value ?? 1;
+    let line;
+    let more = null;
+    let now = 0; // to see it go up
+    if (!g) line = [b(series.stake), ' a point'];
+    else if (g.phase === 'over')
+      line = [b(series.history.at(-1)?.amount ?? 0), ' won']; // (the balances have moved)
+    else if (g.phase === 'doubled') {
+      now = cube * 2;
+      line = ['Doubled: ', b(moneyFor(series, g.turn, now)), ' if taken'];
+    } else {
+      now = cube;
+      // Nobody can lose more than they have, so near the end the two sides can differ.
+      const [win, lose] = [moneyFor(series, me, cube), moneyFor(series, 1 - me, cube)];
+      line = win === lose ? ['Playing for ', b(win)] : ['Win ', b(win), ' or lose ', b(lose)];
+      const best = (level) => moneyFor(series, me, worth(g, level));
+      if (worth(g, 2) === worth(g, 1))
+        more = 'gammons count once doubled'; // Jacoby
+      else if (best(2) > win)
+        more = `gammon ${dollars(best(2))}` + (best(3) > best(2) ? ` · backgammon ${dollars(best(3))}` : '');
+    }
+    wagerEl.replaceChildren(
+      h('span', { class: 'mini', title: 'Doubling cube' }, String(g?.phase === 'doubled' ? cube * 2 : cube)),
+      h('span', {}, line),
+      more ? h('small', {}, more) : '',
+    );
+    const was = Number(wagerEl.dataset.now ?? 0); // (0: no game was on)
+    if (was && now > was) fx.pop(wagerEl, 'up');
+    wagerEl.dataset.now = String(now);
   }
 
   /** The line under the players saying what's happening. */
@@ -831,6 +903,17 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
   /** The big "+2" / "+$50" on the end-of-game card, sized to fit by its length (styles.css). */
   const plus = (text) => h('div', { class: 'plus', style: `--chars:${text.length}` }, text);
 
+  /** The line for a game that also won the match (or all the other's money), or null. */
+  function matchText() {
+    const me = state.you;
+    const mw = state.lastMatchWinner;
+    const last = state.series.matches?.at(-1);
+    if (mw === null || !last) return null;
+    if (state.series.mode === 'money')
+      return mw === me ? `You cleaned out ${name(1 - me)}!` : `${name(mw)} cleaned you out!`;
+    return `${mw === me ? 'You win' : `${name(mw)} wins`} the match ${last.score[mw]}–${last.score[1 - mw]}!`;
+  }
+
   /** The end-of-game card: who won and how much, the match result, and the rematch button. */
   function resultCard(g) {
     const me = state.you;
@@ -848,16 +931,8 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
               ? 'Single' // (not "Single game": that's also a format)
               : KINDS[r.kind];
     const mw = state.lastMatchWinner;
-    const lastMatch = series.matches?.at(-1);
     const money = series.mode === 'money';
-    const matchLine =
-      mw === null || !lastMatch
-        ? null
-        : money
-          ? mw === me
-            ? `You cleaned out ${name(1 - me)}!`
-            : `${name(mw)} cleaned you out!`
-          : `${mw === me ? 'You win' : `${name(mw)} wins`} the match ${lastMatch.score[mw]}–${lastMatch.score[1 - mw]}!`;
+    const matchLine = matchText();
     const won$ = money ? (series.history.at(-1)?.amount ?? r.points * series.stake) : null;
     const prompt = nextStep(mw !== null);
     return h(
@@ -1013,6 +1088,9 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
   function menuItems() {
     return [
       local ? null : h('button', { role: 'menuitem', onclick: () => invite() }, 'Invite link'),
+      state && !previewing
+        ? h('button', { role: 'menuitem', onclick: () => changeAvatar() }, 'Change your beaver')
+        : null,
       h('button', { role: 'menuitem', onclick: () => openSettings() }, 'Settings…'),
       installWay() ? h('button', { role: 'menuitem', onclick: () => installSheet() }, 'Install app') : null,
     ];
@@ -1037,7 +1115,11 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
       h(
         'div',
         { class: 'resign' },
-        h('p', { class: 'note' }, `Offer ${name(1 - state.you)} the game. They can accept, or play on.`),
+        h(
+          'p',
+          { class: 'note' },
+          `Offer ${name(1 - state.you)} the game. If it's the most they could still win, it ends at once; otherwise they can play on for more.`,
+        ),
         // (With Jacoby and the cube in the middle, a gammon costs no more than a single.)
         [1, 2, 3].filter((l) => l === 1 || worth(game, l) > worth(game, l - 1)).map(choice),
       ),
@@ -1102,14 +1184,30 @@ export function sessionScreen(app, code, go, { local = false } = {}) {
     }
   }
 
-  /** The end of a game: the fanfare for the winner (bigger for a gammon, backgammon or match). */
+  /**
+   * The end of a game: the fanfare for the winner (bigger when it wins the match), or for a gammon or
+   * backgammon, also one the other player resigned, the big show (celebrate.js).
+   */
   function resultSound(events) {
     const r = state.game?.result;
     if (!r) return;
-    const big = r.points >= 2 * r.cube || events.some((e) => e.type === 'match-won');
-    if (r.winner === state.you) setTimeout(() => sound.fanfare(big), 350);
-    else setTimeout(() => sound.lose(), 350);
-    moments.won(r.winner, { big, match: events.some((e) => e.type === 'match-won') });
+    const match = events.some((e) => e.type === 'match-won');
+    const size = winSize(r);
+    let show = null;
+    if (r.winner !== state.you) setTimeout(() => sound.lose(), 350);
+    else if (size === 'single') setTimeout(() => sound.fanfare(match), 350);
+    else {
+      const money = state.series.mode === 'money';
+      show = {
+        size,
+        avatar: avatarOf(state.you),
+        money,
+        amount: money ? state.series.history.at(-1).amount : r.points,
+        format: (n) => (money ? `+${dollars(n)}` : `+${n} point${n === 1 ? '' : 's'}`),
+        match: match ? matchText() : null,
+      };
+    }
+    moments.won(r.winner, { big: match, match, show });
   }
 
   // ---- Game log ----

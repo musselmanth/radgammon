@@ -16,6 +16,12 @@ describe('sync', () => {
     expect(m.prefs).toEqual({ sound: { value: false, at: 9 }, singleTap: { value: true, at: 1 } });
   });
 
+  it('keeps the newer avatar', () => {
+    const at = (value, t) => ({ prefs: { avatar: { value, at: t } } });
+    expect(mergeSync(at('punk', 2), at('miami', 5)).prefs.avatar.value).toBe('miami');
+    expect(cleanSync(at('<b>', 2)).prefs.avatar).toBeUndefined();
+  });
+
   it('combines saved games from both devices, the newer copy of each', () => {
     const a = { sessions: { ABC234: game(10), DEF567: game(3) } };
     const b = { sessions: { ABC234: game(4, { score: '0–0' }), GHJ789: game(8) } };

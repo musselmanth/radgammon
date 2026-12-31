@@ -12,11 +12,11 @@
  */
 import { CODE_RE, cleanName } from './protocol.js';
 
-export const SYNC_PREFS = ['autoConfirm', 'singleTap', 'sound', 'theme']; // settings that sync
+export const SYNC_PREFS = ['autoConfirm', 'singleTap', 'sound', 'theme', 'avatar']; // settings that sync
 
-/** Whether `v` is a value setting `k` can have: the colour theme is a short id, the rest on/off. */
+/** Whether `v` is a value setting `k` can have: the theme and avatar are short ids, the rest on/off. */
 export const prefValue = (k, v) =>
-  k === 'theme' ? typeof v === 'string' && /^[a-z]{1,16}$/.test(v) : typeof v === 'boolean';
+  k === 'theme' || k === 'avatar' ? typeof v === 'string' && /^[a-z]{1,16}$/.test(v) : typeof v === 'boolean';
 export const SYNC_SESSIONS = 60; // saved games kept, the most recently played
 export const SYNC_CODE_LENGTH = 8;
 

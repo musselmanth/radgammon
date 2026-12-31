@@ -7,12 +7,14 @@ import {
   canDouble,
   canBeaver,
   worth,
+  resignSettles,
+  winSize,
   canUndo,
   legalNext,
   canConfirm,
   RuleError,
 } from './game.js';
-import { newSeries, recordGame, changeFormat, streak, cubeLimit, scoreText } from './series.js';
+import { newSeries, recordGame, changeFormat, streak, cubeLimit, scoreText, moneyFor } from './series.js';
 import { CHECKERS, OFF, BAR, canMoveAtAll, clonePos, legalPlays } from './rules.js';
 
 /** An rng that produces the given dice values in order. */
@@ -203,6 +205,33 @@ describe('winning', () => {
     expect(() => apply(g, 0, { type: 'accept-resign' })).toThrow(RuleError);
     g = apply(g, 1, { type: 'accept-resign' }).game;
     expect(g.result).toMatchObject({ winner: 1, kind: 'resign', points: 8, resignedAs: 'gammon' });
+  });
+  it('resign: settles once the winner could not win more', () => {
+    const g = startOfTurn();
+    expect([1, 2, 3].map((l) => resignSettles(g, 1, l))).toEqual([false, false, true]);
+    // Player 0 has a checker off: no gammon any more.
+    const off = structuredClone(g);
+    off.pos[0][6]--;
+    off.pos[0][OFF]++;
+    expect(resignSettles(off, 1, 1)).toBe(true);
+    // Past each other: a gammon at most. But not while the winner could still take the moves back.
+    const race = structuredClone(g);
+    race.pos = [1, 2].map(() => Array(26).fill(0));
+    race.pos[0][10] = CHECKERS;
+    race.pos[1][3] = CHECKERS;
+    expect([1, 2].map((l) => resignSettles(race, 1, l))).toEqual([false, true]);
+    const undoable = { ...race, phase: 'moving', turn: 1, turnStart: g.pos };
+    expect(resignSettles(undoable, 1, 2)).toBe(false);
+  });
+  it('the size of a win, however the game ended', () => {
+    expect(winSize({ kind: 'backgammon' })).toBe('backgammon');
+    expect(winSize({ kind: 'resign', resignedAs: 'gammon' })).toBe('gammon');
+    expect(winSize({ kind: 'forfeit', forfeitAs: 'gammon' })).toBe('gammon');
+    expect(winSize({ kind: 'drop' })).toBe('single');
+  });
+  it('money: a win never takes more than the other has', () => {
+    const s = { ...newSeries({ mode: 'money', stake: 10, bankroll: 200 }), balance: [370, 30] };
+    expect([moneyFor(s, 0, 4), moneyFor(s, 1, 4)]).toEqual([30, 40]);
   });
   it('resign: rejected resignation continues', () => {
     let g = startOfTurn();

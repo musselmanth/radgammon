@@ -14,6 +14,7 @@ let rings = []; // live shockwave rings
 let raf = 0;
 const sprites = new Map(); // colour -> glow sprite canvas
 const MAX_PARTS = 500;
+let budget = MAX_PARTS; // the most particles alive at once (more during a big show: setBudget)
 
 /** A theme colour from the page's CSS variables ('--hot', '--cool', ...). */
 export const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -57,15 +58,64 @@ function sprite(c) {
   return s;
 }
 
+/**
+ * How many particles may be alive at once: `n` during a big show (celebrate.js), or back to the
+ * usual with no argument. A device that can't keep up gets fewer as it goes (see frame).
+ */
+export function setBudget(n = MAX_PARTS) {
+  budget = n;
+}
+
+const papers = new Map(); // name -> picture of a thing that flutters down like confetti
+/** A small picture to rain down: a 'bill' ($), or a 'checker' in colour `c` (drawn once, reused). */
+function paper(name, c) {
+  const key = name + c;
+  let s = papers.get(key);
+  if (s) return s;
+  s = document.createElement('canvas');
+  const g = s.getContext('2d');
+  if (name === 'bill') {
+    [s.width, s.height] = [80, 40];
+    g.fillStyle = '#2fbf71';
+    g.fillRect(0, 0, 80, 40);
+    g.strokeStyle = '#d6ffe6';
+    g.lineWidth = 3;
+    g.strokeRect(5, 5, 70, 30);
+    g.fillStyle = '#d6ffe6';
+    g.font = '900 26px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('$', 40, 21);
+  } else {
+    s.width = s.height = 48;
+    const disc = (r, fill) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.arc(24, 24, r, 0, Math.PI * 2);
+      g.fill();
+    };
+    disc(23, c);
+    disc(16, 'rgba(0,0,0,0.25)');
+    disc(13, c);
+    disc(5, 'rgba(255,255,255,0.7)');
+  }
+  papers.set(key, s);
+  return s;
+}
+
 /** Run the animation while anything is alive. */
 function run() {
   if (!raf) raf = requestAnimationFrame(frame);
 }
 
 let last = 0;
+let pace = 0.016; // seconds per frame, smoothed
 function frame(now) {
   raf = 0;
   const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+  // Struggling (under ~24 frames a second) with a big show's budget: allow fewer particles.
+  pace += (dt - pace) * 0.08;
+  if (pace > 0.042 && budget > MAX_PARTS) budget = Math.max(MAX_PARTS, budget * 0.97);
   last = now;
   const c = surface();
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -100,18 +150,30 @@ function frame(now) {
       c.translate(p.x, p.y);
       c.rotate(p.rot);
       c.scale(1, Math.cos(p.rot * 1.7)); // tumbling paper
-      c.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      if (p.img) {
+        const tall = (p.size * p.img.height) / p.img.width;
+        c.drawImage(p.img, -p.size / 2, -tall / 2, p.size, tall);
+      } else c.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
       c.restore();
+    } else if (p.kind === 'smoke') {
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = (1 - k) * 0.35;
+      const s = p.size * (1 + k * 2.5);
+      c.drawImage(sprite(p.color), p.x - s / 2, p.y - s / 2, s, s);
     } else {
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = 1 - k * k;
       const s = p.size * (1 - k * 0.5);
       c.drawImage(sprite(p.color), p.x - s / 2, p.y - s / 2, s, s);
+      if (p.trail && parts.length < budget)
+        parts.push({
+          ...{ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 30, vy: 40, g: 60, drag: 1, t: 0 },
+          ...{ life: 0.5, size: 9, color: p.color },
+        });
       if (p.burst && p.t >= p.burst) {
-        // A firework shell: bursts into sparks at the top of its climb.
+        // A firework shell at the top of its climb (or a crackling star): it bursts.
         p.life = 0;
-        sparks(p.x, p.y, { colors: p.colors, count: 70, speed: 260, size: 16, life: 1.3, g: 120 });
-        ring(p.x, p.y, { color: p.colors[0], r1: 90, width: 5, life: 0.6 });
+        p.then(p);
       }
     }
   }
@@ -124,18 +186,22 @@ function frame(now) {
   }
 }
 
-/** Glowing sparks flying out from (x, y). */
+/**
+ * Glowing sparks flying out from (x, y). `even`: all at the same speed, evenly spaced (a ring);
+ * `then(p)`: called for each towards the end of its life (it may burst again).
+ */
 export function sparks(
   x,
   y,
-  { colors, count = 30, speed = 220, size = 14, life = 0.8, g = 300, drag = 2 } = {},
+  { colors, count = 30, speed = 220, size = 14, life = 0.8, g = 300, drag = 2, even = false, then } = {},
 ) {
   if (reduced()) count = Math.ceil(count / 4);
-  count = Math.min(count, MAX_PARTS - parts.length);
+  count = Math.min(count, budget - parts.length);
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const v = speed * (0.35 + Math.random() * 0.65);
+    const a = even ? (i / count) * Math.PI * 2 : Math.random() * Math.PI * 2;
+    const v = even ? speed : speed * (0.35 + Math.random() * 0.65);
     parts.push({
+      ...(then ? { then, burst: life * (0.4 + Math.random() * 0.2) } : {}),
       x,
       y,
       vx: Math.cos(a) * v,
@@ -158,27 +224,143 @@ export function ring(x, y, { color: c = '#ffffff', r0 = 6, r1 = 70, width = 6, l
   run();
 }
 
-/** Confetti raining down from the top of the screen (`amount` pieces). */
-export function confetti(amount = 140, colors = palette()) {
+/**
+ * What falls: a paper of `size`, or a picture of a dollar bill or a checker ('bill', 'checker'),
+ * as the fields of a particle.
+ */
+const piece = (what, c) => ({
+  kind: 'confetti',
+  color: c,
+  size:
+    what === 'bill'
+      ? 30 + Math.random() * 14
+      : what === 'checker'
+        ? 16 + Math.random() * 12
+        : 7 + Math.random() * 7,
+  img: what === 'paper' ? null : paper(what, c),
+  rot: Math.random() * 6,
+  spin: (Math.random() - 0.5) * 10,
+  t: 0,
+});
+
+/**
+ * Confetti raining down from the top of the screen (`amount` pieces); `what`: 'paper', 'bill'
+ * (dollars) or 'checker'.
+ */
+export function confetti(amount = 140, colors = palette(), what = 'paper') {
   if (reduced()) amount = Math.ceil(amount / 5);
-  amount = Math.min(amount, MAX_PARTS - parts.length);
+  amount = Math.min(amount, budget - parts.length);
   for (let i = 0; i < amount; i++) {
     parts.push({
-      kind: 'confetti',
+      ...piece(what, colors[i % colors.length]),
       x: Math.random() * innerWidth,
       y: -20 - Math.random() * innerHeight * 0.4,
       vx: (Math.random() - 0.5) * 120,
       vy: 80 + Math.random() * 160,
       g: 140,
       drag: 0.8,
-      t: 0,
       life: 3 + Math.random() * 1.5,
-      size: 7 + Math.random() * 7,
-      rot: Math.random() * 6,
-      spin: (Math.random() - 0.5) * 10,
-      color: colors[i % colors.length],
     });
   }
+  run();
+}
+
+/**
+ * A cannon shot from (x, y) towards `angle` (radians, 0 = right, -PI/2 = up): a muzzle flash,
+ * smoke, sparks and `amount` pieces of confetti thrown far across the screen.
+ */
+export function cannon(x, y, angle, { amount = 90, colors = palette(), what = 'paper' } = {}) {
+  if (reduced()) return;
+  const reach = Math.hypot(innerWidth, innerHeight);
+  const fly = (spread, v) => {
+    const a = angle + (Math.random() - 0.5) * spread;
+    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v };
+  };
+  const room = () => budget - parts.length;
+  for (let i = 0; i < Math.min(amount, room()); i++)
+    parts.push({
+      ...piece(what, colors[i % colors.length]),
+      ...fly(0.75, reach * (0.7 + Math.random() * 1.5)),
+      g: 420,
+      drag: 1.7,
+      life: 2.6 + Math.random() * 1.6,
+    });
+  for (let i = 0; i < Math.min(26, room()); i++)
+    parts.push({
+      ...fly(0.5, reach * (0.3 + Math.random() * 0.9)),
+      ...{
+        g: 200,
+        drag: 3,
+        t: 0,
+        life: 0.4 + Math.random() * 0.4,
+        size: 22,
+        color: colors[i % colors.length],
+      },
+    });
+  for (let i = 0; i < Math.min(10, room()); i++)
+    parts.push({
+      ...fly(0.9, 60 + Math.random() * 260),
+      ...{
+        kind: 'smoke',
+        g: -40,
+        drag: 2,
+        t: 0,
+        life: 0.9 + Math.random() * 0.6,
+        size: 50,
+        color: '#b9b2dd',
+      },
+    });
+  parts.push({ x, y, vx: 0, vy: 0, g: 0, drag: 0, t: 0, life: 0.16, size: 240, color: '#ffd23f' });
+  ring(x, y, { color: '#ffffff', r1: 130, width: 9, life: 0.35 });
+  run();
+}
+
+const GOLD = '#ffd23f';
+/** The ways a firework shell can burst at (x, y) in colours `c`. */
+const BURSTS = {
+  ball: (x, y, c) => sparks(x, y, { colors: c, count: 70, speed: 260, size: 16, life: 1.3, g: 120 }),
+  ring: (x, y, c) => {
+    sparks(x, y, { colors: [c[0]], count: 40, speed: 330, size: 18, life: 1.2, g: 80, even: true });
+    sparks(x, y, { colors: [c[1]], count: 24, speed: 170, size: 16, life: 1.2, g: 80, even: true });
+  },
+  // Long golden streamers that droop.
+  willow: (x, y) =>
+    sparks(x, y, {
+      colors: [GOLD, '#fff3b0', '#ff9d3f'],
+      count: 90,
+      speed: 420,
+      size: 13,
+      life: 2.6,
+      g: 190,
+      drag: 2.6,
+    }),
+  // Stars that each burst again.
+  crackle: (x, y, c) =>
+    sparks(x, y, {
+      ...{ colors: c, count: 26, speed: 380, size: 18, life: 1.4, g: 100 },
+      then: (p) =>
+        sparks(p.x, p.y, { colors: ['#ffffff', GOLD], count: 7, speed: 130, size: 10, life: 0.5, g: 60 }),
+    }),
+};
+
+/**
+ * One firework: a rocket climbing from the bottom of the screen to (x, y), then bursting in
+ * `style` (one of BURSTS); `onBurst(x)` as it does, e.g. for its sound.
+ */
+export function shell(x, y, { colors = palette(), style = 'ball', onBurst } = {}) {
+  if (reduced() || parts.length > budget - 20) return;
+  const up = innerHeight + 10 - y;
+  parts.push({
+    ...{ x: x + (Math.random() - 0.5) * 60, y: innerHeight + 10, vy: -Math.sqrt(2 * 900 * up) },
+    ...{ g: 900, drag: 0, t: 0, life: 5, size: 18, color: colors[0], trail: true },
+    vx: 0,
+    burst: Math.sqrt((2 * up) / 900),
+    then: (p) => {
+      BURSTS[style](p.x, p.y, colors);
+      ring(p.x, p.y, { color: colors[0], r1: 110, width: 5, life: 0.6 });
+      onBurst?.(p.x);
+    },
+  });
   run();
 }
 
@@ -188,25 +370,9 @@ export function fireworks(shells = 6, secs = 2.5, colors = palette()) {
   for (let i = 0; i < shells; i++) {
     setTimeout(
       () => {
-        if (parts.length > MAX_PARTS - 80) return;
-        const x = innerWidth * (0.15 + Math.random() * 0.7);
-        const up = innerHeight * (0.45 + Math.random() * 0.3);
         const c = [colors[i % colors.length], colors[(i + 1) % colors.length], '#ffffff'];
-        parts.push({
-          x,
-          y: innerHeight + 10,
-          vx: (Math.random() - 0.5) * 60,
-          vy: -Math.sqrt(2 * 400 * up),
-          g: 400,
-          drag: 0,
-          t: 0,
-          life: 5,
-          burst: Math.sqrt((2 * up) / 400),
-          size: 18,
-          color: c[0],
-          colors: c,
-        });
-        run();
+        const up = innerHeight * (0.45 + Math.random() * 0.3);
+        shell(innerWidth * (0.15 + Math.random() * 0.7), innerHeight - up, { colors: c });
       },
       (i / shells) * secs * 1000,
     );

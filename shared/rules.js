@@ -222,6 +222,24 @@ export function standing(pos, winner) {
   return stuck ? { kind: 'backgammon', multiplier: 3 } : { kind: 'gammon', multiplier: 2 };
 }
 
+/**
+ * The most `winner` could still win from this position: 1 once the loser has borne a checker off
+ * (no gammon); 2 when they can't be backgammoned any more (the race is on and none of theirs is on
+ * the bar or in the winner's home board); else 3.
+ */
+export function mostToWin(pos, winner) {
+  const mine = pos[winner];
+  const theirs = pos[other(winner)];
+  if (theirs[OFF] > 0) return 1;
+  const back = (side) => {
+    for (let i = BAR; i >= 1; i--) if (side[i] > 0) return i;
+    return 0;
+  };
+  const contact = back(mine) + back(theirs) > 25; // someone still has to get past the other
+  if (contact || theirs[BAR] > 0 || theirs.slice(19, 25).some((n) => n > 0)) return 3;
+  return 2;
+}
+
 /** The board point (1..24, player 0's numbering) for player p's own point i. */
 export const boardPoint = (p, i) => (p === 0 ? i : 25 - i);
 

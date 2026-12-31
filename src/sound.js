@@ -355,10 +355,12 @@ function noiseBurst({
   to = 0,
   q = 1,
   pan = 0,
+  swell = 0.01, // seconds until it's at its loudest
 }) {
   const t = ctx.currentTime + at;
   const src = ctx.createBufferSource();
   src.buffer = noise;
+  src.loop = true; // (it can last longer than the second of noise there is)
   const f = ctx.createBiquadFilter();
   f.type = type;
   f.Q.value = q;
@@ -366,7 +368,7 @@ function noiseBurst({
   if (to) f.frequency.exponentialRampToValueAtTime(to, t + len);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.01, len / 4));
+  g.gain.exponentialRampToValueAtTime(gain, t + (swell > 0.01 ? swell : Math.min(0.01, len / 4)));
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   const p = panner(pan);
   src.connect(f);
@@ -454,6 +456,92 @@ export function shutOut() {
   for (const n of [0, 3, 7, 12]) synth(semis(330, n), 0, 0.5, 0.045, 3500);
   tone(70, { len: 0.5, gain: 0.45, glide: 0.4 });
   bell(1319, 0.1, 0.1, 0.8);
+}
+
+// ---- The gammon and backgammon show (celebrate.js calls these as things happen) ----
+
+/** The build-up before it: a riser and a rolling snare over `len` seconds. */
+export function riser(len = 0.8) {
+  if (!live()) return;
+  noiseBurst({ len, gain: 0.14, freq: 300, to: 8000, q: 1.5, swell: len * 0.9 });
+  tone(110, { len, gain: 0.08, type: 'sawtooth', glide: 6, cutoff: 6000 });
+  for (let t = 0; t < len; t += 0.07)
+    noiseBurst({ at: t, len: 0.05, gain: 0.03 + (0.09 * t) / len, freq: 2200 });
+}
+
+/** A giant letter slamming down, the `i`th: a kick, a crack and a chord stab, higher each time. */
+export function slam(i) {
+  if (!live()) return;
+  const f = semis(262, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][i % 11]);
+  tone(110, { len: 0.22, gain: 0.5, glide: 0.35 });
+  noiseBurst({ len: 0.09, gain: 0.26, freq: 2400, q: 0.7 });
+  synth(f, 0, 0.3, 0.06, 6000);
+  synth(f * 1.5, 0, 0.3, 0.045, 6000);
+}
+
+/** A cannon going off at `pan`: a deep boom, the blast and its tail. */
+export function cannon(pan = 0) {
+  if (!live()) return;
+  tone(95, { len: 0.7, gain: 0.6, glide: 0.3, pan: pan * 0.5 });
+  noiseBurst({ len: 0.16, gain: 0.4, type: 'lowpass', freq: 3500, to: 500, pan });
+  noiseBurst({ at: 0.05, len: 0.8, gain: 0.12, type: 'lowpass', freq: 900, to: 150, pan });
+}
+
+/** A firework bursting at `pan`: a pop and a crackle that dies away. */
+export function burst(pan = 0) {
+  if (!live()) return;
+  tone(150, { len: 0.25, gain: 0.2, glide: 0.4, pan });
+  noiseBurst({ len: 0.3, gain: 0.14, freq: 1800, to: 500, q: 0.6, pan });
+  for (let i = 0; i < 9; i++)
+    noiseBurst({ at: 0.2 + Math.random() * 0.7, len: 0.025, gain: 0.07, type: 'highpass', freq: 4500, pan });
+}
+
+/** A crowd going wild for `len` seconds: a roar that swells, and clapping. */
+export function crowd(len = 3) {
+  if (!live()) return;
+  for (const [freq, pan] of [
+    [700, -0.6],
+    [1100, 0.6],
+    [1700, 0],
+  ])
+    noiseBurst({ len, gain: 0.07, freq, to: freq * 0.8, q: 1.2, pan, swell: len * 0.25 });
+  for (let i = 0; i < len * 14; i++)
+    noiseBurst({
+      at: Math.random() * len * 0.9,
+      len: 0.03,
+      gain: 0.05,
+      freq: 1500,
+      pan: Math.random() * 2 - 1,
+    });
+}
+
+/**
+ * One beat of the victory party, the `n`th, `len` seconds long: kick, clap, a bouncing octave
+ * bass, bright chords and a synth hook over I-V-vi-IV. `lift`: semitones up (the last stretch).
+ */
+export function partyBeat(n, len, lift = 0) {
+  if (!live()) return;
+  const root = semis(131, [0, 7, 9, 5][Math.floor(n / 4) % 4] + lift);
+  const minor = Math.floor(n / 4) % 4 === 2;
+  tone(120, { len: 0.2, gain: 0.42, glide: 0.35 });
+  if (n % 2) noiseBurst({ len: 0.12, gain: 0.16, freq: 1900, q: 0.8 });
+  noiseBurst({ at: len / 2, len: 0.04, gain: 0.06, type: 'highpass', freq: 8000 });
+  synth(root / 2, 0, len * 0.45, 0.07, 1400);
+  synth(root, len / 2, len * 0.45, 0.06, 1800);
+  const chord = [12, minor ? 15 : 16, 19];
+  if (n % 4 !== 3) for (const k of chord) synth(semis(root, k), len / 2, len * 0.6, 0.024, 4500);
+  const hook = [24, 19, 24, minor ? 27 : 28];
+  for (let i = 0; i < 4; i++) bell(semis(root, hook[(i + n) % 4]), (i * len) / 4, 0.05, 0.3);
+}
+
+/** The party's last chord: huge, held, with glitter falling through it. */
+export function finale(lift = 0) {
+  if (!live()) return;
+  tone(65, { len: 1.6, gain: 0.55, glide: 0.45 });
+  noiseBurst({ len: 1.8, gain: 0.14, type: 'highpass', freq: 5000, to: 2500, q: 0.5 });
+  for (const k of [0, 12, 16, 19, 24, 28]) synth(semis(131, k + lift), 0, 2.4, 0.045, 6000);
+  for (let i = 0; i < 24; i++)
+    bell(semis(2093, lift - [0, 5, 8, 12, 17, 20][i % 6]), 0.2 + i * 0.06, 0.05, 0.6);
 }
 
 /** Your score went up: a quick bright blip. */

@@ -7,6 +7,8 @@
  *     visible, push }                     the browser's current name renames the seat if changed;
  *                                         visible: the page is showing; push: this device's push
  *                                         subscription for turn notifications (or null)
+ *                                         (hello and join also carry avatar, one of AVATARS)
+ *   { type: 'avatar', avatar }            the player picked another avatar during the game
  *   { type: 'join', seat, name }          take seat 0 or 1 (a free one, or one nobody's connected to;
  *                                         claiming a filled seat with a name renames it)
  *   { type: 'action', action, seq }       a game action (see shared/game.js apply()); seq is echoed
@@ -100,6 +102,26 @@ export function cleanName(name) {
     .slice(0, NAME_MAX);
   return s || null;
 }
+
+/** The beavers a player can be (drawn in src/beavers.js), and the computer's own. */
+export const AVATARS = [
+  'aerobics',
+  'rocker',
+  'hiphop',
+  'miami',
+  'arcade',
+  'popstar',
+  'punk',
+  'newwave',
+  'skater',
+  'varsity',
+  'roller',
+  'memphis',
+];
+export const BOT_AVATAR = 'robot';
+
+/** An avatar id if it's one we have, else null. */
+export const cleanAvatar = (a) => (AVATARS.includes(a) || a === BOT_AVATAR ? a : null);
 
 /** Chat text, trimmed and capped; null when empty. */
 export function cleanChat(text) {

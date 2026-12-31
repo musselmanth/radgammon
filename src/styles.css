@@ -2282,3 +2282,617 @@ button.primary.danger {
     animation: none;
   }
 }
+
+/* ---- Beavers (beavers.js) ---- */
+.beaver {
+  display: block;
+}
+.beaver svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* A beaver in a round frame, in the player's colour: on their chip, and on the home page. */
+.avatar {
+  flex: none;
+  display: block;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid var(--seat, var(--mid));
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 50% 30%,
+    color-mix(in srgb, var(--seat, var(--mid)) 60%, #fff 12%),
+    color-mix(in srgb, var(--seat, var(--mid)) 35%, #0b0a1a)
+  );
+}
+button.avatar:disabled {
+  opacity: 1;
+}
+.avatar.big {
+  width: clamp(52px, 9dvh, 72px);
+  height: clamp(52px, 9dvh, 72px);
+}
+.whoami {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+.home .whoami .namebox {
+  width: auto;
+  min-width: 0;
+}
+.avatar .beaver svg {
+  overflow: hidden;
+}
+.beavers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.beaverpick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 4px;
+  font-size: 12.5px;
+  background: radial-gradient(
+    circle at 50% 40%,
+    color-mix(in srgb, var(--mid) 45%, transparent),
+    color-mix(in srgb, var(--mid) 8%, transparent) 75%
+  );
+}
+.beaverpick .beaver {
+  width: 78px;
+  transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.beaverpick:hover .beaver {
+  transform: scale(1.08) rotate(-3deg);
+}
+.beaverpick[aria-checked='true'] {
+  border-color: var(--yellow);
+  box-shadow:
+    0 0 0 1px var(--yellow),
+    0 0 16px color-mix(in srgb, var(--yellow) 40%, transparent);
+}
+/* Dancing: arms up and down, head and tail wagging, on the party's beat (celebrate.js BEAT). */
+.dance .b-arm {
+  transform-origin: 39px 94px;
+  animation: b-arm 0.46s ease-in-out infinite alternate;
+}
+.dance .b-arm2 {
+  animation-delay: -0.23s;
+}
+.dance .b-head {
+  transform-origin: 60px 82px;
+  animation: b-head 0.46s ease-in-out infinite alternate;
+}
+.dance .b-tail {
+  transform-origin: 84px 134px;
+  animation: b-tail 0.23s ease-in-out infinite alternate;
+}
+@keyframes b-arm {
+  from {
+    transform: rotate(35deg);
+  }
+  to {
+    transform: rotate(140deg);
+  }
+}
+@keyframes b-head {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg) translateY(2px);
+  }
+}
+@keyframes b-tail {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+/* The players' chips with their avatars; yours is a button to change it. */
+.chip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+}
+.chip.me {
+  padding-right: 40px; /* the reactions button */
+}
+.chip .avatar {
+  grid-row: 1 / 3;
+}
+.chip .react-btn {
+  right: 0;
+}
+.chip .nums {
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
+@media (max-width: 480px) {
+  /* Narrow: the room goes to the name (your chip has the reactions button anyway). */
+  .chip {
+    column-gap: 6px;
+  }
+  .chip .avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .chip .name {
+    font-size: 14px;
+  }
+  .chip.me .name::after {
+    content: none;
+  }
+}
+
+/* What a money game is being played for right now, by the players (session.js wager). */
+.wager {
+  grid-area: wager;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  padding: 3px 10px;
+  white-space: nowrap;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--dim);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--yellow) 6%, transparent),
+    color-mix(in srgb, var(--yellow) 20%, transparent),
+    color-mix(in srgb, var(--yellow) 6%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--yellow) 35%, transparent);
+}
+.wager .mini {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  border-radius: 5px;
+  font-family: var(--num);
+  font-weight: 900;
+  font-size: 11px;
+  color: #2a1a00;
+  background: linear-gradient(145deg, #fff3b0, var(--yellow) 55%, #c99400);
+}
+.wager b {
+  font-size: 16px;
+  color: var(--yellow);
+}
+.wager.up {
+  animation: wager-up 0.9s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes wager-up {
+  25% {
+    transform: scale(1.02, 1.12);
+    box-shadow: 0 0 26px var(--yellow);
+  }
+}
+.players .wager {
+  grid-area: auto / 1 / auto / 3; /* across, under both chips */
+}
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  .table.money {
+    grid-template-areas: 'board top' 'board opp' 'board wager' 'board status' 'board chat' 'board me';
+    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  }
+  .players .wager {
+    grid-area: wager;
+  }
+}
+
+/* ---- The gammon and backgammon show (celebrate.js) ---- */
+.gala,
+.gala-back {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 0.45s;
+}
+.gala-back {
+  z-index: 43; /* under the particles (45) */
+  background: radial-gradient(circle at 50% 45%, var(--bg0), #05030f 80%);
+  animation: fade-in 0.35s;
+}
+.gala {
+  z-index: 47; /* over them, and over everything else */
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.gala.out,
+.gala-back.out {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Rays turning behind the stage, both ways, in the theme's colours. */
+.gala-rays {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 230vmax;
+  height: 230vmax;
+  margin: -115vmax;
+  opacity: 0;
+  background: repeating-conic-gradient(
+    color-mix(in srgb, var(--hot) 55%, transparent) 0 9deg,
+    transparent 9deg 18deg,
+    color-mix(in srgb, var(--mid) 55%, transparent) 18deg 27deg,
+    transparent 27deg 36deg
+  );
+  mask-image: radial-gradient(circle, #000 0, transparent 42%);
+  -webkit-mask-image: radial-gradient(circle, #000 0, transparent 42%);
+  transition: opacity 0.4s;
+}
+.gala-rays.two {
+  background: repeating-conic-gradient(
+    color-mix(in srgb, var(--cool) 40%, transparent) 0 6deg,
+    transparent 6deg 24deg,
+    color-mix(in srgb, var(--yellow) 35%, transparent) 24deg 30deg,
+    transparent 30deg 48deg
+  );
+}
+.party .gala-rays {
+  opacity: 0.75;
+  animation: gala-spin 16s linear infinite;
+}
+.party .gala-rays.two {
+  animation: gala-spin 11s linear infinite reverse;
+}
+.wild .gala-rays {
+  opacity: 1;
+  animation-duration: 8s;
+}
+@keyframes gala-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Lasers sweeping up from below. */
+.gala-laser {
+  position: absolute;
+  left: calc(var(--n) * 14% + 1%);
+  bottom: -6vh;
+  width: 7px;
+  height: 160vh;
+  opacity: 0;
+  transform-origin: bottom;
+  background: linear-gradient(90deg, transparent, var(--c) 35%, #fff 50%, var(--c) 65%, transparent);
+}
+.gammon .gala-laser {
+  left: calc(var(--n) * 30% + 5%);
+}
+.party .gala-laser {
+  opacity: 0.6;
+  animation: gala-laser 1.84s ease-in-out calc(var(--n) * -0.31s) infinite alternate;
+}
+@keyframes gala-laser {
+  from {
+    transform: rotate(-42deg);
+  }
+  to {
+    transform: rotate(42deg);
+  }
+}
+.gala-middle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: min(2vh, 16px);
+  padding-bottom: 5vh;
+}
+/* The word, across the screen: --w is the width it may take, per letter of the longest word. */
+.gala-words {
+  --size: min(calc(94vw / 7 / 0.92), 30vh);
+  font-family: var(--num);
+  font-weight: 900;
+  font-size: var(--size);
+  line-height: 1.02;
+  text-align: center;
+}
+.backgammon .gala-words {
+  --size: min(calc(94vw / 7 / 0.92), 20vh);
+}
+.gala-words.tall {
+  --size: min(calc(94vw / 4 / 0.88), 19vh);
+  line-height: 0.98;
+}
+.backgammon .gala-words.tall {
+  --size: min(calc(94vw / 4 / 0.88), 14.5vh);
+}
+.gala-word {
+  display: flex;
+  justify-content: center;
+}
+.gala-word span {
+  display: block;
+  opacity: 0;
+}
+.gala-word span.in,
+.party .gala-word span {
+  opacity: 1;
+}
+.gala-word span.in {
+  animation: gala-slam 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes gala-slam {
+  from {
+    transform: scale(5) rotate(-22deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.82) rotate(4deg);
+    opacity: 1;
+  }
+}
+.gala-word i {
+  --c: var(--hot);
+  display: block;
+  font-style: normal;
+  color: #fff;
+  text-shadow:
+    0 0 0.06em var(--c),
+    0 0 0.18em var(--c),
+    0 0 0.45em var(--c),
+    0 0.035em 0 color-mix(in srgb, var(--c) 75%, #000),
+    0 0.07em 0 color-mix(in srgb, var(--c) 55%, #000),
+    0 0.105em 0 color-mix(in srgb, var(--c) 40%, #000);
+}
+.gala-word span:nth-child(4n + 2) i {
+  --c: var(--yellow);
+}
+.gala-word span:nth-child(4n + 3) i {
+  --c: var(--cool);
+}
+.gala-word span:nth-child(4n) i {
+  --c: var(--mid);
+}
+/* The party: the letters bounce in a wave, on the beat. */
+.party .gala-word i {
+  animation: gala-bounce 0.92s ease-in-out calc(var(--i) * -0.1s) infinite;
+}
+.wild .gala-word i {
+  animation-duration: 0.46s;
+}
+@keyframes gala-bounce {
+  0%,
+  100% {
+    transform: translateY(6%) rotate(-3deg) scale(0.97);
+  }
+  50% {
+    transform: translateY(-11%) rotate(3deg) scale(1.07);
+  }
+}
+.gala-amount {
+  opacity: 0;
+  font-family: var(--num);
+  font-weight: 900;
+  font-size: clamp(36px, min(13vw, 13vh), 110px);
+  line-height: 1.05;
+  color: var(--yellow);
+  text-shadow:
+    0 0 10px rgba(0, 0, 0, 0.8),
+    0 0 30px color-mix(in srgb, var(--yellow) 80%, transparent),
+    0 4px 0 #8a5a00;
+}
+.party .gala-amount {
+  opacity: 1;
+}
+.gala-amount.hit {
+  animation: gala-hit 0.6s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes gala-hit {
+  30% {
+    transform: scale(1.6) rotate(-4deg);
+  }
+}
+.gala-match {
+  opacity: 0;
+  max-width: 92vw;
+  text-align: center;
+  font-weight: 700;
+  font-size: clamp(18px, 4.4vmin, 34px);
+  text-shadow:
+    0 0 4px #000,
+    0 0 18px var(--hot);
+}
+.party .gala-match {
+  opacity: 1;
+}
+.gala-line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.gala-dancer {
+  width: min(27vh, 52vw);
+  opacity: 0;
+}
+.gala-dancer.extra {
+  width: min(17vh, 17vw);
+}
+.backgammon .gala-dancer.star {
+  width: min(22vh, 28vw);
+}
+.party .gala-dancer {
+  opacity: 1;
+  animation:
+    gala-enter 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) backwards,
+    gala-hop 0.46s ease-in-out calc(var(--n) * -0.115s) infinite alternate;
+}
+@keyframes gala-enter {
+  from {
+    translate: 0 60vh;
+  }
+}
+@keyframes gala-hop {
+  from {
+    transform: translateY(0) scale(1.05, 0.94) rotate(-4deg);
+  }
+  to {
+    transform: translateY(-13%) scale(0.96, 1.05) rotate(4deg);
+  }
+}
+/* The cannons, rolled in at the bottom corners; .fire kicks one back. */
+.gala-cannon {
+  --size: clamp(84px, 19vmin, 170px);
+  --turn: 33deg;
+  position: absolute;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 6px;
+  width: var(--size);
+  height: var(--size);
+  animation: gala-roll 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.gala-cannon.right {
+  --turn: -33deg;
+  left: auto;
+  right: 6px;
+}
+/* A backgammon's second pair: higher up the sides. */
+.gala-cannon[style*='--n:1'] {
+  bottom: 38vh;
+}
+@keyframes gala-roll {
+  from {
+    transform: translateY(140%);
+  }
+}
+.gala-cannon .barrel {
+  position: absolute;
+  left: 30%;
+  top: 2%;
+  width: 40%;
+  height: 82%;
+  border-radius: 14% 14% 45% 45%;
+  transform: rotate(var(--turn));
+  transform-origin: 50% 75%;
+  background:
+    linear-gradient(180deg, var(--yellow) 0 11%, transparent 11% 58%, var(--yellow) 58% 66%, transparent 66%),
+    linear-gradient(90deg, #14102e, var(--mid) 30%, #d9ccff 42%, var(--mid) 56%, #14102e);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--mid) 70%, transparent);
+}
+.gala-cannon .wheel {
+  position: absolute;
+  left: 26%;
+  bottom: 0;
+  width: 48%;
+  height: 48%;
+  border-radius: 50%;
+  border: 5px solid var(--hot);
+  background:
+    radial-gradient(circle, var(--yellow) 0 17%, transparent 18%),
+    repeating-conic-gradient(var(--hot) 0 9deg, #1b1240 9deg 45deg);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--hot) 70%, transparent);
+}
+.gala-cannon.fire .barrel {
+  animation: gala-kick 0.4s cubic-bezier(0.1, 0.9, 0.3, 1);
+}
+@keyframes gala-kick {
+  18% {
+    transform: rotate(var(--turn)) translateY(26%) scale(1.14, 0.8);
+  }
+}
+/* A backgammon's disco ball, lowered in. */
+.gala-ball {
+  position: absolute;
+  left: 3vw;
+  top: 0;
+  width: min(17vh, 20vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translateY(-130%);
+  transition: transform 1s cubic-bezier(0.2, 1.3, 0.4, 1);
+  background:
+    radial-gradient(circle at 34% 28%, #fff 0, transparent 26%),
+    repeating-linear-gradient(0deg, rgba(10, 5, 40, 0.55) 0 2px, transparent 2px 12px),
+    repeating-linear-gradient(90deg, rgba(10, 5, 40, 0.55) 0 2px, transparent 2px 12px),
+    linear-gradient(120deg, var(--cool), #fff 35%, var(--hot) 60%, var(--mid));
+  background-size:
+    auto,
+    auto,
+    24px 100%,
+    auto;
+  box-shadow:
+    inset -10px -12px 30px rgba(10, 5, 40, 0.7),
+    0 0 50px color-mix(in srgb, var(--cool) 80%, transparent);
+}
+.gala-ball.right {
+  left: auto;
+  right: 3vw;
+}
+.party .gala-ball {
+  transform: translateY(8%);
+  animation: gala-glitter 1.2s linear infinite;
+}
+@keyframes gala-glitter {
+  to {
+    background-position:
+      0 0,
+      0 0,
+      24px 0,
+      0 0;
+  }
+}
+.gala-skip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  text-shadow: 0 0 4px #000;
+}
+/* The blackout before a backgammon's second finale. */
+.gala .gala-middle,
+.gala .gala-ball,
+.gala .gala-cannon,
+.gala-rays,
+.gala-laser {
+  transition:
+    opacity 0.18s,
+    transform 1s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.gala.dark .gala-middle,
+.gala.dark .gala-ball,
+.gala.dark .gala-cannon,
+.dark .gala-rays,
+.dark .gala-laser {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gala *,
+  .gala-back * {
+    animation: none !important;
+  }
+}

@@ -58,7 +58,7 @@ export function recordGame(series, result, at = Date.now()) {
   let matchWinner = null;
   if (s.mode === 'money') {
     const l = 1 - w;
-    entry.amount = Math.min(result.points * s.stake, s.balance[l]);
+    entry.amount = moneyFor(s, w, result.points);
     s.balance[w] += entry.amount;
     s.balance[l] -= entry.amount;
     if (s.balance[l] === 0) {
@@ -115,6 +115,16 @@ export function streak(series) {
   let count = 0;
   for (let i = h.length - 1; i >= 0 && h[i].winner === player; i--) count++;
   return { player, count };
+}
+
+/** The money player p gets for winning `points` in a money game: never more than the other has left. */
+export const moneyFor = (series, p, points) => Math.min(points * series.stake, series.balance[1 - p]);
+
+/** Whether winning `points` now gives player p the whole match, or all the other's money. */
+export function winsItAll(series, p, points) {
+  if (series.mode === 'match') return series.points[p] + points >= series.matchLength;
+  if (series.mode === 'money') return points * series.stake >= series.balance[1 - p];
+  return false;
 }
 
 /** Money in words: "$1,250". */

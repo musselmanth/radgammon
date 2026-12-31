@@ -3,6 +3,7 @@
 // blocked. Changes are timestamped and announced, so sync.js can keep them the same across the
 // player's devices (syncSnapshot / applySync).
 import { SYNC_PREFS, prefValue } from '../shared/sync.js';
+import { AVATARS } from '../shared/protocol.js';
 
 const KEY = 'radgammon.sessions';
 const NAME_KEY = 'radgammon.name';
@@ -103,6 +104,24 @@ export function setPref(name, value) {
     write(META_KEY, { ...m, prefAt: { ...m.prefAt, [name]: Date.now() } });
     changed();
   }
+}
+
+const LOOK_KEY = 'radgammon.avatar'; // the beaver given to a player who hasn't picked one
+
+/**
+ * The player's beaver (shared/protocol.js AVATARS): the one they picked (a setting, 'avatar'), or
+ * until then a random one kept for this browser. That one doesn't sync, so it never replaces one
+ * picked on another device.
+ */
+export function savedAvatar() {
+  const picked = pref('avatar', null);
+  if (AVATARS.includes(picked)) return picked;
+  let given = read(LOOK_KEY, null);
+  if (!AVATARS.includes(given)) {
+    given = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    write(LOOK_KEY, given);
+  }
+  return given;
 }
 
 const meta = () => ({ nameAt: 0, prefAt: {}, ...read(META_KEY, {}) });
