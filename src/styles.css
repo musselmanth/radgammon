@@ -241,11 +241,12 @@ body.playing #app {
   margin: 0 auto;
   display: grid;
   /* Portrait: top bar, players, status, the board (as big as the width allows, leaving the chat
-     panel at least 130px), then chat and game log in the rest. */
+     panel at least 100px), then chat and game log in the rest. */
+  grid-template-columns: minmax(0, 1fr); /* never wider than the screen */
   grid-template-areas: 'top' 'players' 'status' 'board' 'chat';
   grid-template-rows:
     auto auto auto minmax(0, min(calc((min(100vw, 900px) - 16px) / 1.149), calc(100dvh - 330px)))
-    minmax(130px, 1fr);
+    minmax(100px, 1fr);
   gap: 6px;
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -2426,20 +2427,79 @@ button.avatar:disabled {
   column-gap: 8px;
 }
 
-@media (max-width: 480px) {
-  /* Narrow: the room goes to the name (your chip has the reactions button anyway). */
-  .chip {
-    column-gap: 6px;
-  }
+/* Big enough to see the beavers well: the chat and game log below give up the room. */
+.chip .avatar {
+  width: 68px;
+  height: 68px;
+  border-width: 3px;
+}
+.chip .name {
+  font-size: 17px;
+}
+.chip .score {
+  font-size: 23px;
+}
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) {
   .chip .avatar {
-    width: 40px;
-    height: 40px;
+    width: clamp(50px, 14vh, 92px);
+    height: clamp(50px, 14vh, 92px);
+  }
+  /* The clock in the top corner, not on a line of its own. */
+  .chip .clock {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+  }
+  .chip .who {
+    padding-right: 44px;
+  }
+  .chip.me .who {
+    padding-right: 12px; /* (the chip already keeps clear of the reactions button) */
+  }
+}
+@media (max-width: 600px) and (max-aspect-ratio: 5/4) {
+  /* Narrow: the text gets the whole width beside the avatar, so the reactions button sits on the
+     avatar's corner. */
+  .chip {
+    column-gap: 7px;
+    padding: 6px;
+  }
+  .chip.me {
+    padding-right: 6px;
   }
   .chip .name {
-    font-size: 14px;
+    font-size: 15px;
   }
   .chip.me .name::after {
     content: none;
+  }
+  .chip .score {
+    font-size: 21px;
+  }
+  .chip .react-btn {
+    left: 46px;
+    right: auto;
+    top: auto;
+    bottom: 2px;
+    transform: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 350px) {
+  .chip .avatar {
+    width: 54px;
+    height: 54px;
+  }
+  .chip .score {
+    font-size: 18px;
+  }
+  .chip .react-btn {
+    left: 34px;
   }
 }
 
@@ -2503,6 +2563,19 @@ button.avatar:disabled {
   }
   .players .wager {
     grid-area: wager;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .wager small {
+    display: none; /* a landscape phone: one line, so the chat still fits */
+  }
+  .chip.me .react-btn {
+    top: auto;
+    bottom: 2px;
+    transform: none;
+    width: 36px;
+    height: 36px;
   }
 }
 
